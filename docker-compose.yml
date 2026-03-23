@@ -1,0 +1,40 @@
+version: "3.9"
+
+services:
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/concord
+      REDIS_URL: redis://redis:6379/0
+      AWS_REGION: ap-south-1
+      AWS_ENDPOINT_URL: http://localstack:4566
+      PAYMENTS_QUEUE_URL: http://localstack:4566/000000000000/payments
+      PAYMENTS_DLQ_URL: http://localstack:4566/000000000000/payments-dlq
+      AUDIT_BUCKET_NAME: concord-audit-local
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+      - localstack
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: concord
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: sqs,s3
+      AWS_DEFAULT_REGION: ap-south-1
+    ports:
+      - "4566:4566"
