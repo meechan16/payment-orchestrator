@@ -1,161 +1,141 @@
-# Concord Orchestrator
+# Payment orchestrator
 
-Concord Orchestrator is a production-grade payment orchestration system designed for
-correctness-critical financial workflows. It accepts merchant payment requests, routes them
-through configurable gateways, handles idempotency and retries, ingests asynchronous webhooks,
-and preserves an append-only payment event trail for auditability and reconciliation.
+This is version 2 of **Concord**, a payment orchestration system I started designing in December 2025.
 
-## Why the architecture looks like this
+Takes a payment request, gets it through one of several payment providers, and never charges the customer twice, even when providers time out, workers die, or the client sends the same request again.
 
-### Control plane vs execution plane
+Python, FastAPI, PostgreSQL, Redis, Docker. The providers and the merchant are mocks that you can break on purpose; no real money is involved.
 
-- Control plane owns merchant onboarding, API keys, gateway routing policy, and operational
-  configuration.
-- Execution plane owns live payment processing, retries, webhooks, reconciliation, and audit
-  evidence generation.
+![Dashboard](dashboard.png)
 
-This split matters because merchant configuration changes should not contend with latency-sensitive
-payment execution. Keeping them separate reduces blast radius and lets you scale execution services
-independently.
-
-### High-level system layout
-
-1. Merchant sends `POST /v1/payments` with an idempotency key and API key.
-2. FastAPI validates the request, persists a `payment_requests` aggregate in PostgreSQL, records an
-   append-only `payment_events` entry, and stores an outbox message transactionally.
-3. Outbox publisher sends durable execution messages to SQS after the database commit succeeds.
-4. Worker consumes the queue, selects a gateway using merchant routing policy, performs the
-   authorization/capture attempt, and persists a transactional state transition.
-5. Gateway webhooks arrive asynchronously, are signature-verified and deduplicated, and then
-   reconcile the authoritative gateway state back into Concord.
-6. Scheduled reconciliation compares internal records with gateway exports and emits discrepancy
-   reports plus audit logs to S3.
-
-### AWS mapping
-
-- EC2: runs FastAPI and background worker processes. If one instance fails, Auto Scaling or a
-  replacement instance resumes consuming from SQS.
-- RDS PostgreSQL: source of truth for payments, state transitions, idempotency fallback, and audit
-  records. If RDS is unavailable, payment creation must fail closed to avoid untracked charges.
-- ElastiCache Redis: low-latency idempotency coordination and short-lived distributed locks. If
-  Redis fails, Concord degrades to the database path with lower throughput but preserved correctness.
-- SQS: durable asynchronous execution and retry transport. If workers crash, messages reappear after
-  visibility timeout.
-- Transactional outbox: closes the crash window between database commit and queue publication.
-- S3: immutable storage for audit bundles and reconciliation evidence. If S3 is degraded, execution
-  continues but audit artifact upload should be retried and alerted on.
-- CloudWatch: centralized logs, metrics, dashboards, and alerts.
-
-### Correctness principles
-
-- Never rely on request-response alone for payment finality. Gateway outcomes may arrive later by
-  webhook or reconciliation.
-- Treat PostgreSQL as the durable system of record.
-- Use append-only events to explain every state transition.
-- Design every external interaction as at-least-once and make internal handlers idempotent.
-- Fail closed if you cannot safely determine whether a charge occurred.
-
-## Payment state machine
-
-Supported states:
-
-- `CREATED`
-- `AUTHORIZED`
-- `CAPTURED`
-- `FAILED`
-- `RETRYING`
-- `FAILED_FINAL`
-
-Valid transitions:
-
-- `CREATED -> AUTHORIZED`
-- `CREATED -> CAPTURED`
-- `CREATED -> FAILED`
-- `CREATED -> RETRYING`
-- `AUTHORIZED -> CAPTURED`
-- `AUTHORIZED -> FAILED`
-- `AUTHORIZED -> RETRYING`
-- `FAILED -> RETRYING`
-- `RETRYING -> AUTHORIZED`
-- `RETRYING -> CAPTURED`
-- `RETRYING -> FAILED`
-- `RETRYING -> FAILED_FINAL`
-
-Invalid transitions, like `CAPTURED -> CREATED` or `FAILED_FINAL -> RETRYING`, are blocked. This
-prevents financially impossible histories such as double completion or rollback to a pre-charge
-state.
-
-## Idempotency strategy
-
-Duplicate requests happen because merchants retry, networks flap, clients time out, or load
-balancers resend traffic. Concord handles this in two layers:
-
-1. Redis `SETNX` reserves the `(merchant_id, idempotency_key)` pair for fast first-writer wins.
-2. PostgreSQL stores an `idempotency_records` row with a unique constraint for durability and Redis
-   outage fallback.
-
-The database is authoritative. Redis improves latency and reduces hot-key contention; it is not the
-only safeguard.
-
-## Retry and failure model
-
-- Queue delivery is at least once.
-- Gateway execution retries use bounded exponential backoff.
-- Uncertain outcomes, like timeout after the gateway may have charged, move the payment into
-  `RETRYING` with reason `UNKNOWN_GATEWAY_OUTCOME`.
-- Exhausted retries move the payment to `FAILED_FINAL` and emit a dead-letter or audit record.
-- Workers never assume a timeout means failure. They either query status, wait for webhook, or leave
-  the payment in a reviewable retry state.
-
-## Use-case walkthroughs
-
-### 1. Normal successful payment
-
-API writes `CREATED`, queues work, worker charges gateway, stores `CAPTURED`, and the merchant sees a
-successful terminal state.
-
-### 2. Duplicate request
-
-Second request hits the same idempotency key. Concord returns the original payment record instead of
-creating a new charge.
-
-### 3. Gateway timeout after charge
-
-Worker gets a timeout after sending the charge. Concord records a non-terminal event and moves to
-`RETRYING`, then awaits status lookup or webhook before finalizing.
-
-### 4. Retry eventually succeeds
-
-A later worker attempt or webhook confirms the payment. Concord transitions from `RETRYING` to
-`CAPTURED`.
-
-### 5. Retry exhaustion
-
-After the configured retry ceiling, Concord records `FAILED_FINAL`, publishes to DLQ, and raises an
-alert for operations.
-
-### 6. Duplicate webhook
-
-Webhook payload hash or gateway event id is already stored. Concord acknowledges it without applying
-the transition twice.
-
-### 7. System crash during processing
-
-If the worker crashes before updating PostgreSQL, SQS redelivers the message. Idempotent execution
-guards prevent duplicate side effects.
-
-## Local development
+## Run it
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .[dev]
-python -m concord_orchestrator.bootstrap
-uvicorn concord_orchestrator.main:app --reload
+docker compose up --build
 ```
 
-## Next production steps
+Open http://localhost:8000. Press **Send 25**, then set provider atlas to "Takes the money, loses the reply" and send more. Click a payment to see every step it took. API docs are at http://localhost:8000/docs.
 
-- Add Alembic migrations before first deployment.
-- Replace mock gateways with provider-specific adapters.
-- Add IAM, TLS termination, secrets management, and CloudWatch alarms in infrastructure as code.
+```bash
+curl -X POST localhost:8000/v1/payments \
+  -H "Authorization: Bearer sk_demo" -H "Idempotency-Key: order-1" -H "Content-Type: application/json" \
+  -d '{"amount": 49900, "currency": "INR", "payment_method": "pm_card"}'
+```
+
+Run it twice: the second reply is the same payment, with an `Idempotent-Replayed: true` header.
+
+## How a payment moves
+
+```
+client ── POST /v1/payments ──> API ── one transaction ──> Postgres: payment + idempotency key + job
+                                 └── 202 right away
+
+worker ── claims the job ──> writes down the attempt ──> calls the provider ──> saves the answer
+                                                                                 + ledger + webhook job
+```
+
+```
+created ──> processing ──> succeeded ──> partially_refunded ──> refunded
+   │            ├──────> failed
+   ├─> canceled └──────> requires_review ──> succeeded or failed
+   └─> failed (expired before any provider was available)
+```
+
+## The decisions that matter
+
+**A timeout is not a failure.** If a provider goes silent, it may already have the money. Trying another provider at that point is how double charges happen. So every reply is sorted into four outcomes (`app/providers.py`):
+
+| Outcome | Example | What happens |
+|---|---|---|
+| succeeded, declined | 200, 402 | Final |
+| failed | Connection refused, "not processed" | No money moved, so fail over to another provider |
+| unknown | Timeout, dropped connection, 5xx | Ask the **same** provider again with the **same** key until it answers |
+
+Once a send is unknown, a later "not processed" does not clear it, because it only describes the later send.
+
+**The attempt is written before the call.** Its id is the provider's idempotency key. If a worker dies mid-call, the next one finds the open attempt and repeats it safely.
+
+**The database is the last line of defence.** A partial unique index allows one attempt per payment that is pending, unknown or succeeded. A bug in the code cannot open a second one.
+
+**The queue is a Postgres table.** The job commits in the same transaction as the payment, so there is never a payment without a job or a job without a payment. Workers claim with `FOR UPDATE SKIP LOCKED` under a lease. When a worker dies, the lease runs out and another takes over.
+
+**Idempotency keys commit with the work.** Fifty simultaneous copies of a request all insert the same key. One wins; the rest wait on the primary key and replay its response. The same key with a different body gets a 422.
+
+**Redis can disappear.** It holds the payment cache, rate limits and circuit breakers. If it goes down, all three switch off and payments continue. Cached payments carry a version, so a slow reader cannot overwrite a newer one.
+
+**Webhooks arrive at least once.** They are signed with HMAC-SHA256 and a timestamp, and retried with backoff. The merchant drops repeated event ids. Order is not guaranteed; use `data.version`.
+
+**Money is kept in a double-entry ledger.** Each charge or refund writes two rows, and a database trigger rejects any transaction that does not sum to zero. Amounts are integers in minor units.
+
+## Tests
+
+Needs Postgres and Redis on localhost, a user `pay` with password `pay`, and a database `pay_test` it owns. Both commands wipe `pay_test`.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest                      # 37 tests
+python scripts/chaos.py 1000 60       # 1,000 orders over 60 seconds of chaos
+```
+
+The chaos run starts real API, worker and provider processes. It sends every order twice, breaks providers at random and kills workers with SIGKILL. Then it compares the providers' own books with ours. One recorded run:
+
+```
+1000 orders, each sent twice. 59 workers killed. Final: {'succeeded': 949, 'failed': 51}
+1150 provider attempts, 2399 sends. Webhooks: 1062 events, 1218 deliveries
+PASS  no customer charged twice
+PASS  every charge taken is recorded as succeeded
+(and 5 more checks, all passing)
+```
+
+Most failures there are cards that were meant to be declined (1 in 20). Change `unknown` to `failed` in `app/providers.py` and the run fails with double charges.
+
+## API
+
+| | |
+|---|---|
+| `POST /v1/payments` | Create. Needs `Idempotency-Key` |
+| `GET /v1/payments`, `GET /v1/payments/{id}` | List, read |
+| `GET /v1/payments/{id}/events` | Full timeline |
+| `POST /v1/payments/{id}/cancel` | Only before the first attempt |
+| `POST /v1/payments/{id}/refunds` | Full or partial. Needs `Idempotency-Key` |
+| `GET /v1/refunds/{id}` | Read a refund |
+| `GET /v1/webhook-deliveries` | Filter by `status` |
+| `POST /v1/webhook-deliveries/{id}/redeliver` | Send again |
+
+## Where to look
+
+| File | What it does |
+|---|---|
+| `app/main.py` | API, auth, idempotency |
+| `app/processor.py` | Charging and refunding. Start here |
+| `app/providers.py` | Provider calls, outcomes, routing |
+| `app/states.py` | State machine |
+| `app/jobs.py`, `app/worker.py` | Queue and workers |
+| `app/webhooks.py` | Signing and delivery |
+| `app/cache.py` | Cache, rate limit, circuit breaker |
+| `migrations/001_init.sql` | Schema and database guards |
+
+## History
+
+| When | What | Where |
+|---|---|---|
+| Dec 2025 | Problem statement, guarantees and first design (planned in Java and Spring Boot) | `docs/prd.md`, `docs/design.md`, `docs/design-notes.md` |
+| Mar 2026 | v1 in Python: FastAPI, SQLAlchemy, a transactional outbox to SQS, mock gateways | commit `8614707`, notes in `docs/v1/` |
+| Dec 2026 | v2, this code: a rewrite that fixes v1's correctness bugs and adds failover, refunds, webhooks, a ledger and a chaos test | current tree |
+
+v1 got the big ideas right: Postgres as the source of truth, an outbox, never treating a timeout as a failure. Running it showed four places where it broke those rules:
+
+- **A second timeout crashed the worker.** The state machine had no move from `RETRYING` back to `RETRYING`, so the second unclear answer raised an error and the queue message was never deleted.
+- **A redelivered message charged again.** The worker never checked whether a payment was already finished before calling the gateway.
+- **A late webhook was refused.** A "captured" webhook for an already captured payment raised an error, so the gateway would keep resending it.
+- **Redis was a hard dependency.** The idempotency check called Redis with no fallback, although the design said it would fall back to the database.
+
+v2 swaps SQS for a Postgres job table, so the job and the state change commit together, and adds the chaos test that would have caught all four.
+
+## What it does not do
+
+- **Real providers.** Adding one means writing an adapter for `app/providers.py`. It must support idempotency keys, or the timeout guarantee does not hold.
+- **Stuck payments wait.** If a provider never answers again, the payment stays in `requires_review` rather than risk a second charge. There is no screen for a person to settle it.
+- **Cards.** It only handles provider tokens. Storing card numbers brings PCI DSS rules.
+- **Cleanup.** Finished jobs and old idempotency keys are kept forever.
+- **Production hardening.** `DEMO_MODE` exposes fault switches and the API key, so keep it off outside a demo. Merchant webhook URLs should be checked against internal addresses before letting merchants set their own.

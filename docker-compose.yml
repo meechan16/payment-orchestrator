@@ -1,40 +1,36 @@
-version: "3.9"
+# Local demo. The passwords and keys here are placeholders: do not deploy them.
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql://pay:pay@postgres:5432/pay
+    REDIS_URL: redis://redis:6379/0
+    MOCKS_URL: http://mocks:9000
+    DEMO_MODE: "true"
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    mocks: {condition: service_started}
+  restart: unless-stopped
 
 services:
   api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *app
+    command: python -m app.worker
+    deploy: {replicas: 2}
+  mocks:
     build: .
-    environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/concord
-      REDIS_URL: redis://redis:6379/0
-      AWS_REGION: ap-south-1
-      AWS_ENDPOINT_URL: http://localstack:4566
-      PAYMENTS_QUEUE_URL: http://localstack:4566/000000000000/payments
-      PAYMENTS_DLQ_URL: http://localstack:4566/000000000000/payments-dlq
-      AUDIT_BUCKET_NAME: concord-audit-local
-    ports:
-      - "8000:8000"
-    depends_on:
-      - db
-      - redis
-      - localstack
-
-  db:
-    image: postgres:16
-    environment:
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: concord
-    ports:
-      - "5432:5432"
-
+    command: uvicorn mocks.server:app --host 0.0.0.0 --port 9000
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: pay, POSTGRES_PASSWORD: pay, POSTGRES_DB: pay}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: {test: "pg_isready -U pay", interval: 2s, retries: 30}
   redis:
-    image: redis:7
-    ports:
-      - "6379:6379"
+    image: redis:7-alpine
+    healthcheck: {test: "redis-cli ping", interval: 2s, retries: 30}
 
-  localstack:
-    image: localstack/localstack:3.8
-    environment:
-      SERVICES: sqs,s3
-      AWS_DEFAULT_REGION: ap-south-1
-    ports:
-      - "4566:4566"
+volumes:
+  pgdata:

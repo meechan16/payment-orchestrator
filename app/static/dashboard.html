@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment orchestrator</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e10);--ink:light-dark(#111113,#f4f4f5);--soft:light-dark(#5c5c61,#a8a8ad);--line:light-dark(#dcdcdf,#36363b);--hot:light-dark(#d93a08,#ff6a3c)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:24px max(4vw,16px) 64px}
+h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;line-height:1.1;margin:0}h2{font-size:20px;margin:0 0 12px}p{margin:0;color:var(--soft)}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+button.go{background:var(--ink);color:var(--bg);font-weight:600}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}header div:last-child{display:flex;flex-wrap:wrap;gap:10px}
+.nums{display:flex;flex-wrap:wrap;gap:16px 44px;margin:32px 0;padding:20px 0;border-block:2px solid var(--ink)}
+.nums b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.nums span{color:var(--soft);font-size:15px}
+.faults{display:flex;flex-wrap:wrap;gap:16px 32px;margin-bottom:36px}.faults label{display:grid;gap:4px;font-weight:600}.faults small{font-weight:400;color:var(--soft);font-size:14px;min-height:21px}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px;align-items:start}
+.row{display:grid;grid-template-columns:104px 150px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:6px 8px}
+.row:hover,.row[aria-pressed=true]{background:light-dark(#f1f1f3,#1d1d21)}
+.dots{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;color:var(--soft)}.dots i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--hot);margin-right:5px;vertical-align:-1px}
+.dots i.succeeded{background:var(--ink);border-color:var(--ink)}.dots i.pending{border-color:var(--soft)}.dots i.declined{background:var(--hot)}
+.bad{color:var(--hot)}ol{list-style:none;margin:0;padding:0}#log li{padding:8px 0;border-top:1px solid var(--line)}#log small{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:90px 130px minmax(0,1fr)}}
+</style></head><body><main>
+<header><div><h1>Payment orchestrator</h1><p id="status">Connecting</p></div>
+<div><button class="go" id="one">Send a payment</button><button id="many">Send 25</button><button id="decline">Send a declined card</button></div></header>
+<div class="nums" id="nums"></div>
+<h2>Break things</h2><div class="faults" id="faults"></div>
+<div class="cols"><section><h2>Payments</h2><div id="list"><p>None yet. Send one to see it move.</p></div></section>
+<section><h2>Timeline</h2><ol id="log"><li>Pick a payment to see every step it took.</li></ol></section></div>
+</main><script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const WHAT={healthy:'Working normally',down:'Refuses every request',hang:'Never answers',lost:'Takes the money, loses the reply',flaky:'Random mix of failures'};
+const SHOP={healthy:'Receiving webhooks',down:'Returns an error every time',flaky:'Fails at random'};
+let key='',picked=null,built=false;
+const api=(path,body)=>fetch('/v1'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body&&{'Content-Type':'application/json','Idempotency-Key':body.k})},body:body&&JSON.stringify(body.b)});
+const send=async m=>{const b={amount:100*(1+Math.floor(Math.random()*5000)),currency:'INR',payment_method:m||'pm_card'},k=crypto.randomUUID?.()||Date.now()+'-'+Math.random();
+  await Promise.all([api('/payments',{k,b}),api('/payments',{k,b})]);tick()};            // sent twice on purpose, like a double click
+$('one').onclick=()=>send();$('decline').onclick=()=>send('pm_declined');$('many').onclick=()=>{for(let i=0;i<25;i++)send()};
+const build=s=>{built=true;$('faults').innerHTML=[...s.providers.map(p=>[p.name,p.mode,WHAT,'Provider '+p.name]),['shop',s.shop,SHOP,'Merchant webhooks']].map(([n,m,o,l])=>
+  `<label>${esc(l)}<select id="sel-${esc(n)}" data-t="${esc(n)}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${v===m?'selected':''}>${t}</option>`).join('')}</select><small id="br-${esc(n)}"></small></label>`).join('');
+  $('faults').onchange=e=>fetch(`/demo/control/${e.target.dataset.t}/${e.target.value}`,{method:'PUT'})};
+const timeline=async()=>{if(!picked)return;const d=(await(await api(`/payments/${picked}/events`)).json()).data||[];
+  $('log').innerHTML=d.map(e=>{const x=e.data,t=new Date(e.created_at).toLocaleTimeString([],{hour12:false})+'.'+e.created_at.slice(20,23);
+    const bits=[x.provider,x.send>1&&'send '+x.send,x.error,x.failure_code,x.amount&&'amount '+x.amount].filter(Boolean).join(', ');
+    return `<li class="${/unknown|failed|declined|review/.test(e.type)?'bad':''}">${esc(e.type.replace(/[._]/g,' '))}<small>${t}${bits?', '+esc(bits):''}</small></li>`}).join('')};
+const tick=async()=>{try{const s=await(await fetch('/demo/state')).json();key=s.api_key;if(!built)build(s);
+  for(const p of s.providers)$('br-'+p.name).textContent=p.open?'Circuit open, new payments avoid it':'';
+  const c=s.counts,live=(c.created||0)+(c.processing||0);
+  $('nums').innerHTML=[[c.succeeded||0,'succeeded'],[live,'in progress'],[c.failed||0,'failed'],[c.requires_review||0,'need review'],[s.retries,'retries'],[s.webhooks.delivered||0,'webhooks delivered'],[s.audit.charged_twice,'charged twice']].map(([n,l])=>`<div><b>${esc(n)}</b><span>${l}</span></div>`).join('');
+  $('status').textContent=s.audit.ledger_sum===0?'Ledger balances. Every payment here is sent twice, with one idempotency key.':'Ledger is out by '+s.audit.ledger_sum;
+  if(s.payments.length){const f=document.activeElement?.dataset?.id;$('list').innerHTML=s.payments.map(p=>`<button class="row" data-id="${esc(p.id)}" aria-pressed="${p.id===picked}"><span>₹${(p.amount/100).toLocaleString('en-IN')}</span><span class="${/failed|review/.test(p.status)?'bad':''}">${esc(p.status.replace(/_/g,' '))}</span><span class="dots">${p.attempts.map(a=>`<span><i class="${esc(a.status)}"></i>${esc(a.provider)}${a.sends>1?' ×'+a.sends:''}</span>`).join('')}</span></button>`).join('');
+    if(f)document.querySelector(`[data-id="${f}"]`)?.focus({preventScroll:true})}
+  await timeline()}catch(e){$('status').textContent='Cannot reach the API. Retrying.'}};
+$('list').onclick=e=>{const b=e.target.closest('.row');if(b){picked=b.dataset.id;tick()}};
+const run=async()=>{await tick();setTimeout(run,900)};run();
+}
+</script></body></html>
