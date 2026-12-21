@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.*
+      - run: pip install -c requirements.lock -r requirements-dev.txt
+      - run: ruff check --output-format github .
+      - run: mypy
+
+  test:
+    name: Tests, migrations and chaos run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: pay, POSTGRES_PASSWORD: pay, POSTGRES_DB: pay_test}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U pay" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://pay:pay@localhost:5432/pay_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.*
+      - run: pip install -c requirements.lock -r requirements-dev.txt
+      - name: Migrations go up, down and up again
+        run: |
+          python -m app.migrate
+          alembic downgrade base
+          python -m app.migrate
+      - run: python -m pytest -q
+      - name: Chaos run (300 orders, 30 seconds of faults and killed workers)
+        run: python scripts/chaos.py 300 30
+
+  docker:
+    name: Docker image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: A payment goes through
+        run: |
+          curl -fsS -X POST localhost:8000/v1/payments -H "Authorization: Bearer sk_demo" \
+            -H "Idempotency-Key: ci-1" -H "Content-Type: application/json" \
+            -d '{"amount": 49900, "currency": "INR", "payment_method": "pm_card"}'
+          for i in $(seq 30); do
+            status=$(curl -fsS localhost:8000/v1/payments -H "Authorization: Bearer sk_demo" | python3 -c "import sys, json; print(json.load(sys.stdin)['data'][0]['status'])")
+            [ "$status" = succeeded ] && exit 0
+            sleep 1
+          done
+          echo "payment ended as $status"; exit 1
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

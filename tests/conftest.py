@@ -13,13 +13,13 @@ os.environ.update(MOCKS_URL=f"http://127.0.0.1:{PORT}", PROVIDER_TIMEOUT="0.3", 
                   BACKOFF_CAP="0.05", BREAKER_OPEN="1", BREAKER_THRESHOLD="50", WEBHOOK_ATTEMPTS="4",
                   RATE_LIMIT="100000", WEBHOOK_TIMEOUT="1")
 
-import pytest  # noqa: E402
-import uvicorn  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
 
-from app import cache, config, db, worker  # noqa: E402
-from app.main import app  # noqa: E402
-from mocks import server as mocks  # noqa: E402
+from app import cache, config, db, migrate, worker
+from app.main import app
+from mocks import server as mocks
 
 assert "test" in config.DATABASE_URL, "refusing to wipe a database that is not a test database"
 
@@ -33,6 +33,7 @@ def client():
     db.pool.open(wait=True)
     with db.tx() as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+    migrate.upgrade()
     with TestClient(app) as tc:
         yield tc
 

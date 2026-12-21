@@ -38,6 +38,7 @@ def start(*args):
 with psycopg.connect(DB, autocommit=True) as c:
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 redis.Redis.from_url(RDS).flushdb()
+subprocess.run([sys.executable, "-m", "app.migrate"], cwd=ROOT, env=env, check=True, capture_output=True)
 procs = [start("uvicorn", "mocks.server:app", "--port", "9100"), start("uvicorn", "app.main:app", "--port", "8100")]
 workers = []
 try:
@@ -80,17 +81,20 @@ try:
         mock.put(f"/_control/{t}/healthy")
 
     with psycopg.connect(DB, autocommit=True) as c:
-        one = lambda sql: c.execute(sql).fetchone()[0]  # noqa: E731
+        def one(sql):
+            row = c.execute(sql).fetchone()
+            assert row is not None
+            return row[0]
         end = time.time() + 120
         while one("SELECT count(*) FROM jobs WHERE NOT done") and time.time() < end:
             time.sleep(0.3)
         books = mock.get("/_control/charges").json()
         taken = [a for b in books.values() for a in b]
-        owner = dict(c.execute("SELECT id, payment_id FROM attempts").fetchall())
+        owner: dict[str, str] = dict(c.execute("SELECT id, payment_id FROM attempts").fetchall())
         ok = {r[0] for r in c.execute("SELECT id FROM attempts WHERE status='succeeded'")}
         hook = mock.get("/_control").json()
-        statuses = dict(c.execute("SELECT status, count(*) FROM payments GROUP BY 1").fetchall())
-        sends, attempts = c.execute("SELECT sum(sends), count(*) FROM attempts").fetchone()
+        statuses: dict[str, int] = dict(c.execute("SELECT status, count(*) FROM payments GROUP BY 1").fetchall())
+        sends, attempts = one("SELECT sum(sends), count(*) FROM attempts"), one("SELECT count(*) FROM attempts")
         checks = {
             "one payment per order": one("SELECT count(*) FROM payments") == N,
             "every payment reached a final state": set(statuses) <= {"succeeded", "failed"},

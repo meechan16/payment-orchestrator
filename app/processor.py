@@ -2,7 +2,7 @@
 
 No database lock is held during a network call, and a crash at any line is safe to resume.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from . import cache, config, providers
 from .db import new_id, tx
@@ -30,7 +30,7 @@ def _begin(payment_id):
                       (payment_id,)).fetchone()
         if a:
             return p, a
-        if datetime.now(timezone.utc) - p["created_at"] > timedelta(seconds=config.PAYMENT_TTL):
+        if datetime.now(UTC) - p["created_at"] > timedelta(seconds=config.PAYMENT_TTL):
             return transition(c, p, "failed", failure_code="expired"), None
         failures = {r["provider"]: r["n"] for r in c.execute(
             "SELECT provider, count(*) n FROM attempts WHERE payment_id=%s GROUP BY 1", (payment_id,))}

@@ -1,28 +1,40 @@
 # Local demo. The passwords and keys here are placeholders: do not deploy them.
+# APP_ENV=production refuses to start with them.
 x-app: &app
   build: .
   environment:
+    APP_ENV: development
     DATABASE_URL: postgresql://pay:pay@postgres:5432/pay
     REDIS_URL: redis://redis:6379/0
     MOCKS_URL: http://mocks:9000
     DEMO_MODE: "true"
   depends_on:
-    postgres: {condition: service_healthy}
+    migrate: {condition: service_completed_successfully}
     redis: {condition: service_healthy}
     mocks: {condition: service_started}
   restart: unless-stopped
 
 services:
+  migrate:
+    <<: *app
+    command: python -m app.migrate
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck: {disable: true}
+    restart: "no"
   api:
     <<: *app
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *app
     command: python -m app.worker
+    healthcheck: {disable: true}
+    stop_grace_period: 30s   # a worker finishes its current job after SIGTERM
     deploy: {replicas: 2}
   mocks:
     build: .
     command: uvicorn mocks.server:app --host 0.0.0.0 --port 9000
+    healthcheck: {disable: true}
   postgres:
     image: postgres:16-alpine
     environment: {POSTGRES_USER: pay, POSTGRES_PASSWORD: pay, POSTGRES_DB: pay}

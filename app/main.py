@@ -19,11 +19,14 @@ from .states import IllegalTransition, enqueue, lock, record, transition, view
 
 @asynccontextmanager
 async def lifespan(_):
+    config.validate()
     db.pool.open(wait=True, timeout=60)
-    db.migrate()
+    db.check_schema()
     if config.DEMO_MODE:
         from . import demo
         demo.seed()
+    else:  # the demo merchant's key is public, so it must not work outside demo mode
+        db.disable_merchant(config.DEMO_MERCHANT)
     yield
     db.pool.close()
 
@@ -55,7 +58,7 @@ async def _invalid(_, e):
 def merchant(authorization: Annotated[str, Header()] = ""):
     key = authorization.removeprefix("Bearer ")
     with tx() as c:
-        m = c.execute("SELECT * FROM merchants WHERE api_key_hash=%s", (db.hash_key(key),)).fetchone()
+        m = c.execute("SELECT * FROM merchants WHERE api_key_hash=%s AND disabled_at IS NULL", (db.hash_key(key),)).fetchone()
     if not m:
         raise ApiError(401, "unauthorized", "Unknown API key")
     if not cache.allow_request(m["id"]):

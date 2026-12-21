@@ -4,3 +4,5 @@ __pycache__/
 .env
 .pytest_cache/
 dump.rdb
+.ruff_cache/
+.mypy_cache/
