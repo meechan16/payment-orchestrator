@@ -3,6 +3,7 @@ from psycopg.types.json import Json
 
 from .db import new_id
 from .jobs import enqueue
+from .observability import TRANSITIONS
 
 ALLOWED = {
     "created":            {"processing", "canceled", "failed"},
@@ -48,6 +49,7 @@ def transition(c, payment, to, **changes):
     sets = "".join(f", {k}=%({k})s" for k in changes)
     row = c.execute(f"UPDATE payments SET status=%(to)s, version=version+1, updated_at=now(){sets} "
                     "WHERE id=%(id)s RETURNING *", {**changes, "to": to, "id": payment["id"]}).fetchone()
+    TRANSITIONS.labels(to).inc()  # counted when written; a rare rollback overcounts by one
     event_id = record(c, payment["id"], f"payment.{to}", from_status=payment["status"], **changes)
     if to in NOTIFY:
         queue_webhook(c, event_id, f"payment.{to}", row)

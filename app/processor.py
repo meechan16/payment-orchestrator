@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from . import cache, config, providers
 from .db import new_id, tx
 from .jobs import Retry, backoff
+from .observability import bind
 from .states import lock, record, transition, view
 
 
@@ -75,6 +76,7 @@ def _apply(payment_id, attempt, res):
 
 
 def process_payment(payment_id):
+    bind(payment_id=payment_id)
     p, attempt = _begin(payment_id)
     delay = None
     if attempt:
@@ -94,6 +96,7 @@ def process_refund(refund_id):
                       (refund_id,)).fetchone()
         if not r:
             return
+        bind(payment_id=r["payment_id"])
         a = c.execute("SELECT * FROM attempts WHERE payment_id=%s AND status='succeeded'",
                       (r["payment_id"],)).fetchone()
     res = providers.refund(a["provider"], r["id"], a["provider_ref"], r["amount"])

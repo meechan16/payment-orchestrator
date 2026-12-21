@@ -16,6 +16,15 @@ DEMO_MERCHANT = "mer_demo"
 DEMO_API_KEY = os.getenv("DEMO_API_KEY", "sk_demo")
 DEMO_WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET", "whsec_demo")
 
+METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")    # if set, /metrics needs "Authorization: Bearer <token>"
+WORKER_METRICS_PORT = int(os.getenv("WORKER_METRICS_PORT", "9200"))  # 0 turns the worker's metrics server off
+HEARTBEAT_FILE = os.getenv("HEARTBEAT_FILE", "/tmp/worker-heartbeat")  # noqa: S108  touched while the loop runs
+
+# Housekeeping, run by one worker at a time.
+CLEANUP_INTERVAL = _f("CLEANUP_INTERVAL", 300)              # seconds between runs; 0 turns it off
+JOB_RETENTION_DAYS = _f("JOB_RETENTION_DAYS", 7)            # finished jobs are kept this long for debugging
+IDEMPOTENCY_KEY_TTL_HOURS = _f("IDEMPOTENCY_KEY_TTL_HOURS", 24)  # after this a reused key is a new request
+
 # Tried in this order while healthy.
 PROVIDERS = {name: f"{MOCKS_URL}/{name}" for name in os.getenv("PROVIDERS", "atlas,birch").split(",")}
 
@@ -49,6 +58,8 @@ def problems() -> list[str]:
     if max(PROVIDER_TIMEOUT, WEBHOOK_TIMEOUT) >= JOB_LEASE:
         found.append("JOB_LEASE must be longer than PROVIDER_TIMEOUT and WEBHOOK_TIMEOUT, "
                      "or a second worker could take over a job that is still running")
+    if IDEMPOTENCY_KEY_TTL_HOURS < 1:
+        found.append("IDEMPOTENCY_KEY_TTL_HOURS must be at least 1, or clients retrying a request could pay twice")
     if REVIEW_AFTER < 1 or MAX_ATTEMPTS < 1 or WEBHOOK_ATTEMPTS < 1:
         found.append("REVIEW_AFTER, MAX_ATTEMPTS and WEBHOOK_ATTEMPTS must be at least 1")
     if APP_ENV == "production":

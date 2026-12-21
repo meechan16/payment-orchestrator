@@ -9,6 +9,7 @@ import httpx
 from . import config
 from .db import new_id, tx
 from .jobs import Retry, backoff, enqueue
+from .observability import WEBHOOKS
 
 client = httpx.Client(timeout=config.WEBHOOK_TIMEOUT, follow_redirects=False)
 
@@ -61,5 +62,6 @@ def deliver(delivery_id):
         c.execute("""UPDATE webhook_deliveries SET status=%s, last_error=%s,
                      delivered_at=CASE WHEN %s THEN now() END WHERE id=%s AND status='pending'""",
                   ("dead" if dead else "pending" if error else "delivered", error, not error, delivery_id))
+    WEBHOOKS.labels("dead" if dead else "retry" if error else "delivered").inc()
     if error and not dead:
         raise Retry(f"webhook {delivery_id}: {error}", backoff(d["attempts"] - 1))

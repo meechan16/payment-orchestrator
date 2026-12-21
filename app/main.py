@@ -1,12 +1,16 @@
 """The HTTP API. It only writes intent to Postgres and returns; workers do the slow parts."""
 import hashlib
 import json
+import logging
+import secrets
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from psycopg import OperationalError
 from psycopg.types.json import Json
 from psycopg_pool import PoolTimeout
@@ -14,7 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import cache, config, db
 from .db import new_id, tx
+from .observability import HTTP_LATENCY, HTTP_REQUESTS, QueueCollector, log_context, setup_logging
 from .states import IllegalTransition, enqueue, lock, record, transition, view
+
+setup_logging()
+log = logging.getLogger("api")
+_queue_collector = QueueCollector()
 
 
 @asynccontextmanager
@@ -22,16 +31,45 @@ async def lifespan(_):
     config.validate()
     db.pool.open(wait=True, timeout=60)
     db.check_schema()
+    REGISTRY.register(_queue_collector)
     if config.DEMO_MODE:
         from . import demo
         demo.seed()
     else:  # the demo merchant's key is public, so it must not work outside demo mode
         db.disable_merchant(config.DEMO_MERCHANT)
+    log.info("api ready", extra={"demo_mode": config.DEMO_MODE, "app_env": config.APP_ENV})
     yield
+    REGISTRY.unregister(_queue_collector)
     db.pool.close()
 
 
 app = FastAPI(title="Payment orchestrator", version="1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def observe(request: Request, call_next):
+    """Give every request an id, log one line for it, and count it. The id goes back in X-Request-Id."""
+    incoming = request.headers.get("x-request-id", "")
+    request_id = incoming if 0 < len(incoming) <= 64 and incoming.isprintable() else f"req_{secrets.token_hex(8)}"
+    token = log_context.set({"request_id": request_id})
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-Id"] = request_id
+        return response
+    finally:
+        elapsed = time.perf_counter() - start
+        route = getattr(request.scope.get("route"), "path", "unmatched")  # the template, so ids don't explode labels
+        HTTP_REQUESTS.labels(request.method, route, str(status)).inc()
+        HTTP_LATENCY.labels(request.method, route).observe(elapsed)
+        if route not in ("/metrics", "/livez", "/readyz", "/health"):
+            ids = {k: v for k, v in request.scope.get("path_params", {}).items() if k.endswith("_id")}
+            log.info("%s %s %s", request.method, route, status,
+                     extra={"status": status, "duration_ms": round(elapsed * 1000, 1),
+                            "merchant_id": getattr(request.state, "merchant_id", None), **ids})
+        log_context.reset(token)
 
 
 class ApiError(Exception):
@@ -55,12 +93,13 @@ async def _invalid(_, e):
     return _error(422, "invalid_request", f"{'.'.join(map(str, err['loc'][1:]))}: {err['msg']}")
 
 
-def merchant(authorization: Annotated[str, Header()] = ""):
+def merchant(request: Request, authorization: Annotated[str, Header()] = ""):
     key = authorization.removeprefix("Bearer ")
     with tx() as c:
         m = c.execute("SELECT * FROM merchants WHERE api_key_hash=%s AND disabled_at IS NULL", (db.hash_key(key),)).fetchone()
     if not m:
         raise ApiError(401, "unauthorized", "Unknown API key")
+    request.state.merchant_id = m["id"]  # for the access log line
     if not cache.allow_request(m["id"]):
         raise ApiError(429, "rate_limited", "Too many requests; slow down and retry")
     return m
@@ -216,11 +255,29 @@ def redeliver(delivery_id: str, m: Merchant):
     return {"id": delivery_id, "status": "pending"}
 
 
-@app.get("/health")
-def health():
-    with tx() as c:
-        c.execute("SELECT 1")
+@app.get("/livez", include_in_schema=False)
+def livez():
+    """The process is up. Restart it if this fails; it checks nothing else on purpose."""
     return {"status": "ok"}
+
+
+@app.get("/readyz", include_in_schema=False)
+@app.get("/health", include_in_schema=False)
+def readyz():
+    """Ready for traffic: Postgres answers. Redis is reported but optional, because everything falls back without it."""
+    try:
+        with tx() as c:
+            c.execute("SELECT 1")
+    except (OperationalError, PoolTimeout):
+        return JSONResponse({"status": "unavailable", "postgres": "down"}, 503)
+    return {"status": "ok", "postgres": "up", "redis": "up" if cache.ping() else "degraded"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics(authorization: Annotated[str, Header()] = ""):
+    if config.METRICS_TOKEN and not secrets.compare_digest(authorization, f"Bearer {config.METRICS_TOKEN}"):
+        raise ApiError(401, "unauthorized", "Metrics need the METRICS_TOKEN")
+    return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 
 if config.DEMO_MODE:

@@ -11,6 +11,7 @@ from redis.backoff import NoBackoff
 from redis.retry import Retry
 
 from . import config
+from .observability import REDIS_ERRORS
 
 log = logging.getLogger("cache")
 
@@ -38,10 +39,16 @@ def _safe(default):
             try:
                 return fn(*a, **k)
             except redis.RedisError as e:
+                REDIS_ERRORS.labels(fn.__name__).inc()
                 log.warning("redis unavailable in %s: %s", fn.__name__, e)
                 return default
         return inner
     return wrap
+
+
+@_safe(False)
+def ping():
+    return bool(r.ping())
 
 
 @_safe(None)

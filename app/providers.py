@@ -4,11 +4,16 @@ succeeded / declined   the provider gave a final answer
 failed                 the request definitely took no money, so trying elsewhere is safe
 unknown                it may have taken money (timeout, dropped connection, 5xx)
 """
+import logging
+import time
 from dataclasses import dataclass
 
 import httpx
 
 from . import cache, config
+from .observability import PROVIDER_CALLS, PROVIDER_LATENCY
+
+log = logging.getLogger("providers")
 
 client = httpx.Client(timeout=config.PROVIDER_TIMEOUT)
 
@@ -43,7 +48,14 @@ def _send(provider, path, key, body):
 
 
 def _tracked(provider, path, key, body):
+    operation = path.strip("/")
+    start = time.perf_counter()
     result = _send(provider, path, key, body)
+    PROVIDER_LATENCY.labels(provider, operation).observe(time.perf_counter() - start)
+    PROVIDER_CALLS.labels(provider, operation, result.outcome).inc()
+    log.info("%s %s: %s", provider, operation, result.outcome,
+             extra={"provider": provider, "operation": operation, "outcome": result.outcome, "key": key,
+                    "error": result.error})
     cache.breaker_record(provider, ok=result.outcome in ("succeeded", "declined"))
     return result
 

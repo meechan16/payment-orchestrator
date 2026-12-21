@@ -18,7 +18,7 @@ ignore = [
 
 [tool.mypy]
 python_version = "3.13"
-files = ["app", "mocks", "migrations", "scripts", "tests"]
+files = ["app", "mocks", "migrations", "scripts", "tests", "loadtest"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = true
