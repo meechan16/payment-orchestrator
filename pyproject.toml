@@ -1,0 +1,29 @@
+# Tool settings only. Dependencies live in requirements*.txt and requirements.lock.
+[tool.ruff]
+line-length = 140
+target-version = "py313"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+  "S101",    # assert is how tests and invariants are written here
+  "S311",    # random is for jitter and chaos, never for secrets
+  "S608",    # SQL is built from fixed column names, never from input
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]   # test passwords
+"scripts/*" = ["S603"]          # starting our own processes
+
+[tool.mypy]
+python_version = "3.13"
+files = ["app", "mocks", "migrations", "scripts", "tests"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx`:DeprecationWarning"]

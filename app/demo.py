@@ -1,5 +1,4 @@
 """Dashboard and fault switches. Loaded only when DEMO_MODE=true; never enable it in production."""
-import os
 from collections import Counter
 from pathlib import Path
 
@@ -10,13 +9,19 @@ from fastapi.responses import FileResponse
 from . import cache, config, db
 
 router = APIRouter(include_in_schema=False)
-API_KEY = os.getenv("DEMO_API_KEY", "sk_demo")
+API_KEY = config.DEMO_API_KEY
 http = httpx.Client(base_url=config.MOCKS_URL, timeout=3)
 
 
 def seed():
-    db.create_merchant("mer_demo", "Demo shop", API_KEY, f"{config.MOCKS_URL}/shop",
-                       os.getenv("DEMO_WEBHOOK_SECRET", "whsec_demo"))
+    """Create the demo merchant, or bring it back with the current key and secret."""
+    with db.tx() as c:
+        c.execute("""INSERT INTO merchants (id, name, api_key_hash, webhook_url, webhook_secret)
+                     VALUES (%s,'Demo shop',%s,%s,%s)
+                     ON CONFLICT (id) DO UPDATE SET api_key_hash=excluded.api_key_hash,
+                       webhook_url=excluded.webhook_url, webhook_secret=excluded.webhook_secret, disabled_at=NULL""",
+                  (config.DEMO_MERCHANT, db.hash_key(API_KEY), f"{config.MOCKS_URL}/shop", config.DEMO_WEBHOOK_SECRET))
+
 
 
 def audit():
@@ -45,10 +50,10 @@ def state():
             SELECT p.id, p.amount, p.currency, p.status, p.provider, p.failure_code,
                    coalesce(json_agg(json_build_object('provider', a.provider, 'status', a.status, 'sends', a.sends)
                             ORDER BY a.seq) FILTER (WHERE a.id IS NOT NULL), '[]') attempts
-            FROM (SELECT * FROM payments WHERE merchant_id='mer_demo' ORDER BY created_at DESC LIMIT 40) p
+            FROM (SELECT * FROM payments WHERE merchant_id=%s ORDER BY created_at DESC LIMIT 40) p
             LEFT JOIN attempts a ON a.payment_id=p.id
             GROUP BY p.id, p.amount, p.currency, p.status, p.provider, p.failure_code, p.created_at
-            ORDER BY p.created_at DESC""").fetchall()
+            ORDER BY p.created_at DESC""", (config.DEMO_MERCHANT,)).fetchall()
         counts = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM payments GROUP BY 1")}
         hooks = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM webhook_deliveries GROUP BY 1")}
         retries = c.execute("SELECT coalesce(sum(sends),0)::bigint - count(DISTINCT payment_id) n FROM attempts").fetchone()["n"]

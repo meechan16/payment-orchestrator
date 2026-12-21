@@ -1,5 +1,7 @@
 # Payment orchestrator
 
+[![CI](https://github.com/meechan16/payment-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/meechan16/payment-orchestrator/actions/workflows/ci.yml)
+
 This is version 2 of **Concord**, a payment orchestration system I started designing in December 2025.
 
 Takes a payment request, gets it through one of several payment providers, and never charges the customer twice, even when providers time out, workers die, or the client sends the same request again.
@@ -69,13 +71,16 @@ Once a send is unknown, a later "not processed" does not clear it, because it on
 
 ## Tests
 
-Needs Postgres and Redis on localhost, a user `pay` with password `pay`, and a database `pay_test` it owns. Both commands wipe `pay_test`.
+Needs Postgres and Redis on localhost, a user `pay` with password `pay`, and a database `pay_test` it owns. The tests and the chaos run wipe `pay_test`.
 
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest                      # 37 tests
+pip install -c requirements.lock -r requirements-dev.txt
+python -m pytest                      # 43 tests
 python scripts/chaos.py 1000 60       # 1,000 orders over 60 seconds of chaos
+ruff check . && mypy                  # lint and type check
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of this on every pull request: lint and types, migrations up, down and up again, the tests, a 300-order chaos run, and a `docker compose` smoke test that pushes a payment through the built image.
 
 The chaos run starts real API, worker and provider processes. It sends every order twice, breaks providers at random and kills workers with SIGKILL. Then it compares the providers' own books with ours. One recorded run:
 
@@ -88,6 +93,20 @@ PASS  every charge taken is recorded as succeeded
 ```
 
 Most failures there are cards that were meant to be declined (1 in 20). Change `unknown` to `failed` in `app/providers.py` and the run fails with double charges.
+
+## Running it for real
+
+One image, three commands. Run the migration once per deploy, then start as many API and worker processes as you like.
+
+| Role | Command |
+|---|---|
+| Migrate | `python -m app.migrate` |
+| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000` (the image's default) |
+| Worker | `python -m app.worker` |
+
+The API and workers refuse to start against a database that is behind the code, and point you at the migrate command. Schema changes are Alembic revisions in `migrations/versions/`. A database created before Alembic is adopted automatically on its first migrate.
+
+Settings come from the environment (`app/config.py`). With `APP_ENV=production` the processes refuse to start with the placeholder passwords from `docker-compose.yml`, and `DEMO_MODE` needs its own `DEMO_API_KEY` and `DEMO_WEBHOOK_SECRET`. Whenever `DEMO_MODE` is off, the demo merchant is switched off, so its well-known key stops working even on a database that was once used for a demo. Dependencies are pinned in `requirements.lock`.
 
 ## API
 
@@ -113,7 +132,8 @@ Most failures there are cards that were meant to be declined (1 in 20). Change `
 | `app/jobs.py`, `app/worker.py` | Queue and workers |
 | `app/webhooks.py` | Signing and delivery |
 | `app/cache.py` | Cache, rate limit, circuit breaker |
-| `migrations/001_init.sql` | Schema and database guards |
+| `migrations/versions/` | Schema and database guards, as Alembic revisions |
+| `app/config.py` | Settings and the startup safety checks |
 
 ## History
 
@@ -138,4 +158,4 @@ v2 swaps SQS for a Postgres job table, so the job and the state change commit to
 - **Stuck payments wait.** If a provider never answers again, the payment stays in `requires_review` rather than risk a second charge. There is no screen for a person to settle it.
 - **Cards.** It only handles provider tokens. Storing card numbers brings PCI DSS rules.
 - **Cleanup.** Finished jobs and old idempotency keys are kept forever.
-- **Production hardening.** `DEMO_MODE` exposes fault switches and the API key, so keep it off outside a demo. Merchant webhook URLs should be checked against internal addresses before letting merchants set their own.
+- **Production hardening.** `DEMO_MODE` exposes fault switches and the demo API key by design. Merchant webhook URLs should be checked against internal addresses before letting merchants set their own.

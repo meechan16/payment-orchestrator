@@ -4,7 +4,7 @@ import os
 import signal
 import threading
 
-from . import db
+from . import config, db
 from .jobs import Retry, backoff, claim, finish, reschedule
 from .processor import process_payment, process_refund
 from .webhooks import deliver
@@ -47,8 +47,9 @@ def loop(stop):
 def main():
     logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel("WARNING")
+    config.validate()
     db.pool.open(wait=True, timeout=60)
-    db.migrate()
+    db.check_schema()
     stop = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())

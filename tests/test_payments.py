@@ -135,7 +135,8 @@ def test_unanswered_payment_is_flagged_then_still_resolves(client, pay, drain):
     pid = pay().json()["id"]
     end = time.time() + 6
     while status(client, pid) != "requires_review" and time.time() < end:
-        worker.run_one() or time.sleep(0.01)
+        if not worker.run_one():
+            time.sleep(0.01)
     assert status(client, pid) == "requires_review"
     mocks.mode["atlas"] = "healthy"
     drain()

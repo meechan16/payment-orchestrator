@@ -13,12 +13,13 @@ import random
 import secrets
 import sys
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from app.webhooks import verify  # noqa: E402
+from app.webhooks import verify
 
 app = FastAPI()
 HANG = float(os.getenv("MOCK_HANG", 4))
@@ -26,8 +27,8 @@ SECRET = os.getenv("DEMO_WEBHOOK_SECRET", "whsec_demo")
 MODES = ("healthy", "down", "hang", "lost", "flaky")
 names = os.getenv("PROVIDERS", "atlas,birch").split(",")
 mode = dict.fromkeys(names, "healthy")
-book = {n: {} for n in names}          # provider -> idempotency key -> saved reply
-shop = {"mode": "healthy", "seen": {}, "received": 0, "bad_signatures": 0}
+book: dict[str, dict[str, Any]] = {n: {} for n in names}  # provider -> idempotency key -> saved reply
+shop: dict[str, Any] = {"mode": "healthy", "seen": {}, "received": 0, "bad_signatures": 0}
 
 
 def _once(provider, key, make):
@@ -79,7 +80,7 @@ async def webhook(request: Request, webhook_signature: str = Header("")):
     if not verify(SECRET, webhook_signature, body):
         shop["bad_signatures"] += 1
         return JSONResponse({}, 400)
-    if shop["mode"] == "down" or shop["mode"] == "flaky" and random.random() < 0.4:
+    if shop["mode"] == "down" or (shop["mode"] == "flaky" and random.random() < 0.4):
         return JSONResponse({}, 500)
     event = (await request.json())["id"]
     shop["received"] += 1
