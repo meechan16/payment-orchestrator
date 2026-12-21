@@ -47,10 +47,19 @@ def _send(provider, path, key, body):
     return Result("unknown", error=f"HTTP {res.status_code}")
 
 
+def _call(provider, operation, key, body):
+    if provider == "stripe":
+        from . import stripe_provider
+        if operation == "charges":
+            return stripe_provider.charge(key, body["amount"], body["currency"], body["payment_method"])
+        return stripe_provider.refund(key, body["charge"], body["amount"])
+    return _send(provider, f"/{operation}", key, body)
+
+
 def _tracked(provider, path, key, body):
     operation = path.strip("/")
     start = time.perf_counter()
-    result = _send(provider, path, key, body)
+    result = _call(provider, operation, key, body)
     PROVIDER_LATENCY.labels(provider, operation).observe(time.perf_counter() - start)
     PROVIDER_CALLS.labels(provider, operation, result.outcome).inc()
     log.info("%s %s: %s", provider, operation, result.outcome,

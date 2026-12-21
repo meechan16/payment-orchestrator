@@ -42,10 +42,9 @@ def check_schema():
 
 
 def create_merchant(merchant_id, name, api_key, webhook_url, webhook_secret):
-    with tx() as c:
-        c.execute("""INSERT INTO merchants (id, name, api_key_hash, webhook_url, webhook_secret)
-                     VALUES (%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
-                  (merchant_id, name, hash_key(api_key), webhook_url, webhook_secret))
+    """A merchant with a known key, for tests and seeding. Real merchants come from app.merchants.create."""
+    from .merchants import create
+    create(name, webhook_url, merchant_id=merchant_id, api_key=api_key, webhook_secret=webhook_secret)
 
 
 def disable_merchant(merchant_id):

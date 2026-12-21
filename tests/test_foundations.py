@@ -25,6 +25,20 @@ def test_production_refuses_placeholder_secrets(monkeypatch):
     monkeypatch.setattr(config, "DATABASE_URL", "postgresql://pay:s3cret-from-a-vault@db:5432/pay")
     monkeypatch.setattr(config, "DEMO_API_KEY", "sk_live_demo_7f3a")
     monkeypatch.setattr(config, "DEMO_WEBHOOK_SECRET", "whsec_9b2c")
+    assert config.problems() == ["ALLOW_PRIVATE_WEBHOOKS would let merchants point webhooks at internal services"]
+    monkeypatch.setattr(config, "ALLOW_PRIVATE_WEBHOOKS", False)
+    assert config.problems() == []
+    monkeypatch.setattr(config, "ADMIN_TOKEN", "short")
+    assert config.problems() == ["ADMIN_TOKEN must be at least 32 characters"]
+
+
+def test_stripe_needs_a_test_mode_key(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDERS", {"stripe": ""})
+    monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
+    assert any("STRIPE_SECRET_KEY is not set" in p for p in config.problems())
+    monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "sk_live_abc")
+    assert any("test-mode key" in p for p in config.problems())
+    monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "sk_test_abc")
     assert config.problems() == []
 
 

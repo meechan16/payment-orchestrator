@@ -9,6 +9,7 @@ import httpx
 from . import config
 from .db import new_id, tx
 from .jobs import Retry, backoff, enqueue
+from .merchants import UnsafeWebhookUrl, check_webhook_url
 from .observability import WEBHOOKS
 
 client = httpx.Client(timeout=config.WEBHOOK_TIMEOUT, follow_redirects=False)
@@ -48,11 +49,14 @@ def deliver(delivery_id):
     if d["webhook_url"]:
         t = int(time.time())
         try:
+            check_webhook_url(d["webhook_url"])  # again at send time: the host's DNS may have changed
             res = client.post(d["webhook_url"], content=d["body"], headers={
                 "Content-Type": "application/json",
                 "Webhook-Signature": f"t={t},v1={sign(d['webhook_secret'], t, d['body'])}"})
             if not res.is_success:
                 error = f"HTTP {res.status_code}"
+        except UnsafeWebhookUrl as e:
+            error = f"unsafe URL: {e}"
         except httpx.HTTPError as e:
             error = type(e).__name__
     else:
