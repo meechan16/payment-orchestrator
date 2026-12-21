@@ -8,7 +8,7 @@ Takes a payment request, gets it through one of several payment providers, and n
 
 Python, FastAPI, PostgreSQL, Redis, Docker, with Stripe in test mode. The other providers and the merchant are mocks that you can break on purpose; no real money is involved.
 
-**Live demo:** runs free on Render, Neon and Upstash; [deploy your own in a few minutes](docs/deploy.md). It sleeps when idle, so the first visit takes about a minute.
+**Live demo: [concord-gely.onrender.com](https://concord-gely.onrender.com)** (runs free on Render, Neon and Upstash in Singapore; [deploy your own in a few minutes](docs/deploy.md)). It sleeps when idle, so the first visit takes about a minute. [`/readyz`](https://concord-gely.onrender.com/readyz) shows Postgres and Redis status.
 
 ![Dashboard](dashboard.png)
 

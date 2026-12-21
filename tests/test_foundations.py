@@ -67,3 +67,10 @@ def test_schema_check_catches_an_unmigrated_database(client):
     finally:
         with db.tx() as c:
             c.execute("UPDATE alembic_version SET version_num=%s", (head,))
+
+
+def test_dashboard_answers_head():
+    """Hosts and uptime checkers probe the demo page with HEAD; it should not be a 405."""
+    from app import demo
+    route = next(r for r in demo.router.routes if getattr(r, "path", None) == "/")
+    assert {"GET", "HEAD"} <= route.methods  # type: ignore[attr-defined]

@@ -32,7 +32,7 @@ def audit():
             "taken_not_recorded": len(set(owner) - ok), "ledger_sum": ledger}
 
 
-@router.get("/")
+@router.api_route("/", methods=["GET", "HEAD"])
 def dashboard():
     return FileResponse(Path(__file__).parent / "static" / "dashboard.html")
 
