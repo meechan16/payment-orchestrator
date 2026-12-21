@@ -75,7 +75,7 @@ Needs Postgres and Redis on localhost, a user `pay` with password `pay`, and a d
 
 ```bash
 pip install -c requirements.lock -r requirements-dev.txt
-python -m pytest                      # 51 tests
+python -m pytest                      # 92 tests (2 more run with stripe-mock or a Stripe test key)
 python scripts/chaos.py 1000 60       # 1,000 orders over 60 seconds of chaos
 ruff check . && mypy                  # lint and type check
 ```
@@ -142,6 +142,40 @@ locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 50 -
 
 About 290 requests a second in total. One in seven creates repeated an earlier key, so 15,580 distinct payments were made, and all 15,580 succeeded. The workers kept up at a peak of 174 payments a second, and no job waited longer than 1.3 seconds. The default `RATE_LIMIT` of 100 requests a second per merchant would otherwise answer most of this with 429.
 
+## Stripe
+
+Besides the two mock providers, Concord can route payments to Stripe in test mode (`app/stripe_provider.py`). Each attempt is one PaymentIntent, created and confirmed in a single call, with the attempt id as Stripe's `Idempotency-Key`. Stripe replays its first answer to any resend with the same key for 24 hours, which is the same "ask the same provider again with the same key" rule the mocks follow, so a timeout still never turns into a second charge.
+
+Stripe's replies sort into the same four outcomes: `succeeded`; a 402 card error is `declined` (keeping Stripe's decline code); a 400, 401, 403 or 404 that isn't an idempotency error proves nothing happened, so it is `failed` and fails over; a timeout, a 409, a 429, a 5xx or a PaymentIntent still `processing` is `unknown` and stays with Stripe. Payments that would need 3-D Secure or a redirect are declined, because no customer is there to complete them.
+
+```bash
+PROVIDERS=atlas,birch,stripe STRIPE_SECRET_KEY=sk_test_... docker compose up --build
+```
+
+The demo tokens `pm_card` and `pm_declined` map to Stripe's test cards. The app refuses to start with a live key. CI checks every request against [stripe-mock](https://github.com/stripe/stripe-mock), and runs a real test-mode charge, replay, decline and refund when the repository has a `STRIPE_TEST_SECRET_KEY` secret.
+
+## Merchants, keys and the review screen
+
+Set `ADMIN_TOKEN` to turn on the operator API under `/admin` (it answers 404 otherwise):
+
+```bash
+curl -X POST localhost:8000/admin/merchants -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" -d '{"name": "Acme", "webhook_url": "https://acme.example/hooks"}'
+python -m app.manage create-merchant Acme --webhook-url https://acme.example/hooks    # the same, without the API
+```
+
+API keys are 256 random bits, shown once, stored only as a SHA-256 hash, and a merchant can hold several. To rotate, create a new key (`POST /admin/merchants/{id}/api-keys`), move the client over, then revoke the old one (`POST /admin/api-keys/{id}/revoke`). Each key records when it was last used. A disabled merchant's keys all stop at once.
+
+![The review screen](docs/img/review.png)
+
+`/admin` in a browser is the review screen for payments stuck in `requires_review`. An operator checks the provider's own dashboard, then marks the payment as succeeded or failed with a note. That closes the open attempt so workers stop asking, posts the ledger entries and sends the merchant's webhook exactly as a provider's answer would, and records the note in the payment's events. "Ask the provider again now" skips the remaining backoff.
+
+## Security
+
+- **Webhook URLs (SSRF).** A merchant sets its own with `PUT /v1/webhook-endpoint`. URLs must be https and resolve only to public addresses: loopback, private ranges, link-local (including cloud metadata at 169.254.169.254) and IPv4-mapped IPv6 forms of those are refused. The check runs again before every delivery, because DNS can change after a URL is saved. `ALLOW_PRIVATE_WEBHOOKS` (on only in development, refused in production) lets everything run on one machine. The demo merchant's key is public, so it cannot move its webhook.
+- **Requests.** Bodies over 64 KB get a 413, including chunked bodies that never state a length. Every response carries `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; API responses are `no-store`; production adds HSTS. The admin page has a strict Content-Security-Policy.
+- **Secrets.** API keys and the admin token are compared in constant time or by hash. Production refuses placeholder passwords, a short `ADMIN_TOKEN`, a live Stripe key and private webhooks. See `.env.example`.
+
 ## API
 
 | | |
@@ -154,6 +188,12 @@ About 290 requests a second in total. One in seven creates repeated an earlier k
 | `GET /v1/refunds/{id}` | Read a refund |
 | `GET /v1/webhook-deliveries` | Filter by `status` |
 | `POST /v1/webhook-deliveries/{id}/redeliver` | Send again |
+| `PUT /v1/webhook-endpoint` | Set or clear this merchant's webhook URL |
+| `POST /admin/merchants`, `GET /admin/merchants` | Create (returns the first key once), list with keys |
+| `POST /admin/merchants/{id}/api-keys`, `POST /admin/api-keys/{id}/revoke` | Rotate keys |
+| `POST /admin/merchants/{id}/disable`, `.../enable` | Switch a merchant off or on |
+| `GET /admin/payments?status=requires_review` | Payments waiting for a person |
+| `POST /admin/payments/{id}/resolve`, `.../recheck` | Settle by hand, or ask the provider again now |
 
 ## Where to look
 
@@ -166,6 +206,8 @@ About 290 requests a second in total. One in seven creates repeated an earlier k
 | `app/jobs.py`, `app/worker.py` | Queue and workers |
 | `app/webhooks.py` | Signing and delivery |
 | `app/cache.py` | Cache, rate limit, circuit breaker |
+| `app/stripe_provider.py` | Stripe test-mode adapter |
+| `app/merchants.py`, `app/admin.py` | Merchants, API keys, webhook URL checks, operator API |
 | `migrations/versions/` | Schema and database guards, as Alembic revisions |
 | `app/config.py` | Settings and the startup safety checks |
 | `app/observability.py` | JSON logs and metrics |
@@ -191,7 +233,8 @@ v2 swaps SQS for a Postgres job table, so the job and the state change commit to
 
 ## What it does not do
 
-- **Real providers.** Adding one means writing an adapter for `app/providers.py`. It must support idempotency keys, or the timeout guarantee does not hold.
-- **Stuck payments wait.** If a provider never answers again, the payment stays in `requires_review` rather than risk a second charge. There is no screen for a person to settle it.
+- **Live money.** Stripe runs in test mode only. Another provider needs an adapter like `app/stripe_provider.py`, and it must support idempotency keys, or the timeout guarantee does not hold.
+- **3-D Secure and redirects.** Payments that need a customer present are declined.
 - **Cards.** It only handles provider tokens. Storing card numbers brings PCI DSS rules.
-- **Production hardening.** `DEMO_MODE` exposes fault switches and the demo API key by design. Merchant webhook URLs should be checked against internal addresses before letting merchants set their own.
+- **Operator accounts.** `/admin` has one shared token, not per-person logins or an audit of who clicked what beyond the note.
+- **Demo mode.** `DEMO_MODE` exposes fault switches and the demo API key by design.

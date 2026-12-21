@@ -16,6 +16,10 @@ DEMO_MERCHANT = "mer_demo"
 DEMO_API_KEY = os.getenv("DEMO_API_KEY", "sk_demo")
 DEMO_WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET", "whsec_demo")
 
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")        # enables /admin; send it as "Authorization: Bearer <token>"
+# Lets merchants register webhook URLs on private networks. Only for running everything on one machine.
+ALLOW_PRIVATE_WEBHOOKS = os.getenv("ALLOW_PRIVATE_WEBHOOKS", str(APP_ENV == "development")).lower() == "true"
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", 64 * 1024))
 METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")    # if set, /metrics needs "Authorization: Bearer <token>"
 WORKER_METRICS_PORT = int(os.getenv("WORKER_METRICS_PORT", "9200"))  # 0 turns the worker's metrics server off
 HEARTBEAT_FILE = os.getenv("HEARTBEAT_FILE", "/tmp/worker-heartbeat")  # noqa: S108  touched while the loop runs
@@ -25,7 +29,11 @@ CLEANUP_INTERVAL = _f("CLEANUP_INTERVAL", 300)              # seconds between ru
 JOB_RETENTION_DAYS = _f("JOB_RETENTION_DAYS", 7)            # finished jobs are kept this long for debugging
 IDEMPOTENCY_KEY_TTL_HOURS = _f("IDEMPOTENCY_KEY_TTL_HOURS", 24)  # after this a reused key is a new request
 
-# Tried in this order while healthy.
+# Stripe test mode. Add "stripe" to PROVIDERS to route payments to it.
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+STRIPE_API_BASE = os.getenv("STRIPE_API_BASE", "https://api.stripe.com")  # stripe-mock in tests
+
+# Tried in this order while healthy. "stripe" is Stripe; any other name is a mock provider.
 PROVIDERS = {name: f"{MOCKS_URL}/{name}" for name in os.getenv("PROVIDERS", "atlas,birch").split(",")}
 
 PROVIDER_TIMEOUT = _f("PROVIDER_TIMEOUT", 2)
@@ -58,11 +66,20 @@ def problems() -> list[str]:
     if max(PROVIDER_TIMEOUT, WEBHOOK_TIMEOUT) >= JOB_LEASE:
         found.append("JOB_LEASE must be longer than PROVIDER_TIMEOUT and WEBHOOK_TIMEOUT, "
                      "or a second worker could take over a job that is still running")
+    if "stripe" in PROVIDERS:
+        if not STRIPE_SECRET_KEY:
+            found.append("PROVIDERS includes stripe but STRIPE_SECRET_KEY is not set")
+        elif not STRIPE_SECRET_KEY.startswith(("sk_test_", "rk_test_")):
+            found.append("STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_): this project never moves real money")
     if IDEMPOTENCY_KEY_TTL_HOURS < 1:
         found.append("IDEMPOTENCY_KEY_TTL_HOURS must be at least 1, or clients retrying a request could pay twice")
     if REVIEW_AFTER < 1 or MAX_ATTEMPTS < 1 or WEBHOOK_ATTEMPTS < 1:
         found.append("REVIEW_AFTER, MAX_ATTEMPTS and WEBHOOK_ATTEMPTS must be at least 1")
     if APP_ENV == "production":
+        if ADMIN_TOKEN and len(ADMIN_TOKEN) < 32:
+            found.append("ADMIN_TOKEN must be at least 32 characters")
+        if ALLOW_PRIVATE_WEBHOOKS:
+            found.append("ALLOW_PRIVATE_WEBHOOKS would let merchants point webhooks at internal services")
         if urlsplit(DATABASE_URL).password in PLACEHOLDER_SECRETS:
             found.append("DATABASE_URL uses the placeholder password from docker-compose.yml")
         if DEMO_MODE and (DEMO_API_KEY in PLACEHOLDER_SECRETS or DEMO_WEBHOOK_SECRET in PLACEHOLDER_SECRETS):

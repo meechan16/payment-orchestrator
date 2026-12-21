@@ -12,6 +12,9 @@ x-app: &app
     MOCKS_URL: http://mocks:9000
     DEMO_MODE: "true"
     RATE_LIMIT: ${RATE_LIMIT:-100}
+    ADMIN_TOKEN: ${ADMIN_TOKEN:-}               # set it to open /admin, the review screen
+    PROVIDERS: ${PROVIDERS:-atlas,birch}        # add ",stripe" with a test key to route to Stripe
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
   depends_on:
     migrate: {condition: service_completed_successfully}
     redis: {condition: service_healthy}

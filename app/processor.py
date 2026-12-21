@@ -116,3 +116,40 @@ def process_refund(refund_id):
         else:
             record(c, p["id"], "refund.failed", refund=refund_id, error=res.error)
     cache.put_payment(view(p))
+
+
+# ---- settling by hand ----------------------------------------------------------------------------
+
+class CannotResolve(Exception):
+    pass
+
+
+def resolve_by_hand(payment_id, outcome, note, provider_ref=None):
+    """A person checked the provider's own dashboard and says what happened to a payment stuck in review.
+
+    The open attempt is closed with that answer, so workers stop asking the provider, and the ledger and webhooks
+    follow exactly as if the provider had answered. The note and the operator's answer stay in the event trail.
+    """
+    assert outcome in ("succeeded", "failed")
+    with tx() as c:
+        p = lock(c, payment_id)
+        if not p:
+            raise CannotResolve("No such payment")
+        if p["status"] != "requires_review":
+            raise CannotResolve(f"Only payments in requires_review can be settled by hand, not {p['status']}")
+        a = c.execute("SELECT * FROM attempts WHERE payment_id=%s AND status IN ('pending','unknown')",
+                      (payment_id,)).fetchone()
+        if not a:
+            raise CannotResolve("No open attempt to settle")
+        c.execute("""UPDATE attempts SET status=%s, provider_ref=coalesce(%s, provider_ref), error=%s, updated_at=now()
+                     WHERE id=%s""", (outcome, provider_ref, f"settled by hand: {note}", a["id"]))
+        record(c, payment_id, "attempt.resolved_by_hand", attempt=a["id"], provider=a["provider"], outcome=outcome,
+               note=note, provider_ref=provider_ref)
+        if outcome == "succeeded":
+            _post_ledger(c, a["id"], f"provider:{a['provider']}", f"merchant:{p['merchant_id']}",
+                         p["amount"], p["currency"])
+            p = transition(c, p, "succeeded", provider=a["provider"])
+        else:
+            p = transition(c, p, "failed", failure_code="settled_by_hand", provider=a["provider"])
+    cache.put_payment(view(p))
+    return p

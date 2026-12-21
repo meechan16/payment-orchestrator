@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -45,10 +45,16 @@ jobs:
         image: redis:7-alpine
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+      stripe-mock:
+        image: stripe/stripe-mock:latest
+        ports: ["12111:12111"]
     env:
       DATABASE_URL: postgresql://pay:pay@localhost:5432/pay_test
+      STRIPE_MOCK_URL: http://localhost:12111
+      # Optional: a repository secret holding a Stripe test-mode key runs the live test-mode check too.
+      STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -69,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Prometheus config and alert rules are valid
         run: >
           docker run --rm -v "$PWD/ops/prometheus:/etc/prometheus:ro" --entrypoint promtool

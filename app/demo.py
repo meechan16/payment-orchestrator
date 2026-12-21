@@ -15,13 +15,7 @@ http = httpx.Client(base_url=config.MOCKS_URL, timeout=3)
 
 def seed():
     """Create the demo merchant, or bring it back with the current key and secret."""
-    with db.tx() as c:
-        c.execute("""INSERT INTO merchants (id, name, api_key_hash, webhook_url, webhook_secret)
-                     VALUES (%s,'Demo shop',%s,%s,%s)
-                     ON CONFLICT (id) DO UPDATE SET api_key_hash=excluded.api_key_hash,
-                       webhook_url=excluded.webhook_url, webhook_secret=excluded.webhook_secret, disabled_at=NULL""",
-                  (config.DEMO_MERCHANT, db.hash_key(API_KEY), f"{config.MOCKS_URL}/shop", config.DEMO_WEBHOOK_SECRET))
-
+    db.create_merchant(config.DEMO_MERCHANT, "Demo shop", API_KEY, f"{config.MOCKS_URL}/shop", config.DEMO_WEBHOOK_SECRET)
 
 
 def audit():

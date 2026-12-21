@@ -16,7 +16,7 @@ from psycopg.types.json import Json
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cache, config, db
+from . import admin, cache, config, db, merchants
 from .db import new_id, tx
 from .observability import HTTP_LATENCY, HTTP_REQUESTS, QueueCollector, log_context, setup_logging
 from .states import IllegalTransition, enqueue, lock, record, transition, view
@@ -72,6 +72,70 @@ async def observe(request: Request, call_next):
         log_context.reset(token)
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+
+class LimitBody:
+    """Stop reading a request body past MAX_BODY_BYTES, whether or not it declared its length.
+
+    Past the limit the app is told the client went away, whatever it sends is dropped, and the client gets a 413.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        seen, over, started = 0, False, False
+
+        async def limited():
+            nonlocal seen, over
+            if over:
+                return {"type": "http.disconnect"}
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > config.MAX_BODY_BYTES:
+                over = True
+                return {"type": "http.disconnect"}
+            return message
+
+        async def guarded(message):
+            nonlocal started
+            if not over:
+                started = True
+                await send(message)
+
+        try:
+            await self.app(scope, limited, guarded)
+        except Exception:
+            if not over:
+                raise
+        if over and not started:
+            await _error(413, "too_large", f"Request bodies are limited to {config.MAX_BODY_BYTES} bytes")(
+                scope, receive, send)
+
+
+@app.middleware("http")
+async def harden(request: Request, call_next):
+    """Refuse bodies that say they are too big before reading them, and send safe headers on every response."""
+    length = request.headers.get("content-length", "")
+    if length and (not length.isdigit() or int(length) > config.MAX_BODY_BYTES):
+        return _error(413, "too_large", f"Request bodies are limited to {config.MAX_BODY_BYTES} bytes")
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if request.url.path.startswith(("/v1/", "/admin")):
+        response.headers["Cache-Control"] = "no-store"
+    if config.APP_ENV == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 class ApiError(Exception):
     def __init__(self, status, code, message):
         self.status, self.code, self.message = status, code, message
@@ -82,6 +146,7 @@ def _error(status, code, message):
 
 
 app.add_exception_handler(ApiError, lambda _, e: _error(e.status, e.code, e.message))
+app.add_exception_handler(admin.AdminError, lambda _, e: _error(e.status, e.code, e.message))
 app.add_exception_handler(IllegalTransition, lambda _, e: _error(409, "invalid_state", f"Not allowed: {e}"))
 for _exc in (OperationalError, PoolTimeout):
     app.add_exception_handler(_exc, lambda _, e: _error(503, "unavailable", "Try again with the same Idempotency-Key"))
@@ -95,8 +160,7 @@ async def _invalid(_, e):
 
 def merchant(request: Request, authorization: Annotated[str, Header()] = ""):
     key = authorization.removeprefix("Bearer ")
-    with tx() as c:
-        m = c.execute("SELECT * FROM merchants WHERE api_key_hash=%s AND disabled_at IS NULL", (db.hash_key(key),)).fetchone()
+    m = merchants.authenticate(key)
     if not m:
         raise ApiError(401, "unauthorized", "Unknown API key")
     request.state.merchant_id = m["id"]  # for the access log line
@@ -255,6 +319,26 @@ def redeliver(delivery_id: str, m: Merchant):
     return {"id": delivery_id, "status": "pending"}
 
 
+class WebhookEndpoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str | None = Field(max_length=2000, description="https URL on the public internet, or null to stop webhooks")
+
+
+@app.put("/v1/webhook-endpoint")
+def set_webhook_endpoint(body: WebhookEndpoint, m: Merchant):
+    """Where this merchant's webhooks go. Private and internal addresses are refused (SSRF)."""
+    if config.DEMO_MODE and m["id"] == config.DEMO_MERCHANT:
+        raise ApiError(403, "forbidden", "The demo merchant's key is public, so its webhook URL is fixed")
+    if body.url:
+        try:
+            merchants.check_webhook_url(body.url)
+        except merchants.UnsafeWebhookUrl as e:
+            raise ApiError(422, "unsafe_webhook_url", str(e)) from e
+    with tx() as c:
+        c.execute("UPDATE merchants SET webhook_url=%s WHERE id=%s", (body.url, m["id"]))
+    return {"url": body.url}
+
+
 @app.get("/livez", include_in_schema=False)
 def livez():
     """The process is up. Restart it if this fails; it checks nothing else on purpose."""
@@ -279,6 +363,10 @@ def metrics(authorization: Annotated[str, Header()] = ""):
         raise ApiError(401, "unauthorized", "Metrics need the METRICS_TOKEN")
     return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
+
+app.include_router(admin.router)
+app.include_router(admin.page)
+app.add_middleware(LimitBody)
 
 if config.DEMO_MODE:
     from .demo import router
