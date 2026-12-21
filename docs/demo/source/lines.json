@@ -1,0 +1,38 @@
+[
+[
+"intro",
+"This is Concord, a payment orchestrator I built to show how real payment systems stay correct when things go wrong. A merchant sends it a payment, Concord routes it to one of several providers, and reports the result back by webhook."
+],
+[
+"send25",
+"Let's send twenty-five payments. The dashboard sends each one twice, with the same idempotency key, like a customer double-clicking Pay. All twenty-five succeed, every webhook is delivered, and the charged-twice counter stays at zero."
+],
+[
+"lost",
+"Now let's break things. Provider atlas will take the money, but lose its reply. Concord can't tell whether those charges went through, so it never sends them anywhere else, while new payments move over to birch. When atlas recovers, Concord asks again with the same key, and atlas returns the original charge instead of making a new one. Nobody is charged twice."
+],
+[
+"timeline",
+"Every payment keeps a full timeline: each send, each unclear answer, each retry, and the final result."
+],
+[
+"down",
+"If atlas goes down completely, its circuit breaker opens, and new payments go straight to birch, the backup provider."
+],
+[
+"shop",
+"When the merchant's own server fails, webhooks are signed and retried with backoff, so nothing is lost once it comes back."
+],
+[
+"review",
+"Sometimes a provider never answers at all. Concord keeps asking for a while, then stops, and puts the payment up for human review, instead of guessing."
+],
+[
+"admin",
+"On the admin screen, an operator checks the provider's dashboard, writes a note, and settles the payment by hand. The decision is recorded in the payment's history."
+],
+[
+"outro",
+"Underneath, there's Postgres with a lease-based job queue, Redis, Prometheus metrics and alerts, Grafana, Alembic migrations, load and chaos tests in CI, and Stripe test mode. It all runs free on Render, Neon and Upstash. Try it live, at concord-gely dot onrender dot com."
+]
+]
