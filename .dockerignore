@@ -7,3 +7,6 @@ scripts
 .ruff_cache
 .mypy_cache
 .github
+ops
+loadtest
+docs

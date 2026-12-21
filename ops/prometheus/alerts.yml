@@ -1,0 +1,52 @@
+groups:
+  - name: concord
+    rules:
+      - alert: WorkerDown
+        expr: up{job="worker"} == 0 or absent(up{job="worker"})
+        for: 1m
+        labels: {severity: page}
+        annotations: {summary: "A worker is not answering scrapes; queued payments may stall"}
+
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: {severity: page}
+        annotations: {summary: "The API is not answering scrapes"}
+
+      - alert: QueueBacklog
+        expr: max(queue_oldest_ready_job_age_seconds) > 60
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "Jobs have waited over a minute for a worker: add workers or look for a stuck dependency"}
+
+      - alert: PaymentsNeedReview
+        expr: max(payments_requires_review) > 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "{{ $value }} payments are in requires_review: a provider never answered"}
+
+      - alert: ProviderUnknownOutcomes
+        expr: |
+          sum by (provider) (rate(provider_requests_total{outcome="unknown"}[5m]))
+            / sum by (provider) (rate(provider_requests_total[5m])) > 0.2
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "Over 20% of calls to {{ $labels.provider }} end with no clear answer"}
+
+      - alert: WebhooksDead
+        expr: increase(webhook_deliveries_total{result="dead"}[15m]) > 0
+        labels: {severity: ticket}
+        annotations: {summary: "Webhooks ran out of attempts; merchants can redeliver from the API"}
+
+      - alert: ApiErrors
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "Over 5% of API requests are failing"}
+
+      - alert: RedisDegraded
+        expr: sum(rate(redis_errors_total[5m])) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "Redis calls are failing; cache, rate limits and breakers are off until it recovers"}

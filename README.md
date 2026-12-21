@@ -75,7 +75,7 @@ Needs Postgres and Redis on localhost, a user `pay` with password `pay`, and a d
 
 ```bash
 pip install -c requirements.lock -r requirements-dev.txt
-python -m pytest                      # 43 tests
+python -m pytest                      # 51 tests
 python scripts/chaos.py 1000 60       # 1,000 orders over 60 seconds of chaos
 ruff check . && mypy                  # lint and type check
 ```
@@ -108,6 +108,40 @@ The API and workers refuse to start against a database that is behind the code, 
 
 Settings come from the environment (`app/config.py`). With `APP_ENV=production` the processes refuse to start with the placeholder passwords from `docker-compose.yml`, and `DEMO_MODE` needs its own `DEMO_API_KEY` and `DEMO_WEBHOOK_SECRET`. Whenever `DEMO_MODE` is off, the demo merchant is switched off, so its well-known key stops working even on a database that was once used for a demo. Dependencies are pinned in `requirements.lock`.
 
+## Operating it
+
+```bash
+docker compose --profile observability up --build   # adds Prometheus on :9090 and Grafana on :3000
+```
+
+![Grafana dashboard during the load test](docs/img/grafana.png)
+
+**Logs** are one JSON object per line (`LOG_FORMAT=text` for a terminal). Every line written while handling a request carries its `request_id` (taken from `X-Request-Id` or generated, and sent back in the response). Every line from a worker carries the job and the `payment_id`. So `grep pay_…` follows one payment from the API through every provider call and webhook.
+
+**Metrics.** The API serves `/metrics` (set `METRICS_TOKEN` to require a bearer token); each worker serves its own on port 9200. Besides request rates and latencies by route, they count payment status changes, provider calls by outcome and latency, jobs by result, webhook deliveries and Redis fallbacks. The API also reads the queue depth, the oldest waiting job, payments in `requires_review` and dead webhooks straight from Postgres at scrape time.
+
+**Alerts** (`ops/prometheus/alerts.yml`, checked by `promtool` in CI): a worker or the API down, jobs waiting over a minute, payments stuck in review, over 20% unknown outcomes from one provider, dead webhooks, over 5% API errors, and Redis failing.
+
+**Health.** `/livez` only says the process is up. `/readyz` (also `/health`) returns 503 when Postgres is unreachable and reports Redis as `degraded` rather than failing, because everything falls back without it. Workers touch a heartbeat file on every loop, which the compose health check watches.
+
+**Cleanup.** Every 5 minutes one worker (by advisory lock) deletes finished jobs older than 7 days and idempotency keys older than 24 hours, in small batches. After 24 hours a reused key counts as a new request, as with most payment APIs. Payments, attempts, refunds, events, webhooks and the ledger are never deleted. All three numbers are settings.
+
+### Load test
+
+```bash
+RATE_LIMIT=100000 docker compose up --build -d
+locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 50 -r 10 -t 90s
+```
+
+50 simulated merchants for 90 seconds against the compose stack (one API process, two workers, everything on one 4-core VM):
+
+| | Requests | Failures | Median | p95 | p99 |
+|---|---|---|---|---|---|
+| `POST /v1/payments` | 18,163 | 0 | 39 ms | 110 ms | 160 ms |
+| `GET /v1/payments/{id}` | 7,894 | 0 | 25 ms | 81 ms | 120 ms |
+
+About 290 requests a second in total. One in seven creates repeated an earlier key, so 15,580 distinct payments were made, and all 15,580 succeeded. The workers kept up at a peak of 174 payments a second, and no job waited longer than 1.3 seconds. The default `RATE_LIMIT` of 100 requests a second per merchant would otherwise answer most of this with 429.
+
 ## API
 
 | | |
@@ -134,6 +168,9 @@ Settings come from the environment (`app/config.py`). With `APP_ENV=production` 
 | `app/cache.py` | Cache, rate limit, circuit breaker |
 | `migrations/versions/` | Schema and database guards, as Alembic revisions |
 | `app/config.py` | Settings and the startup safety checks |
+| `app/observability.py` | JSON logs and metrics |
+| `app/maintenance.py` | Cleanup of old jobs and idempotency keys |
+| `ops/` | Prometheus config, alert rules and the Grafana dashboard |
 
 ## History
 
@@ -157,5 +194,4 @@ v2 swaps SQS for a Postgres job table, so the job and the state change commit to
 - **Real providers.** Adding one means writing an adapter for `app/providers.py`. It must support idempotency keys, or the timeout guarantee does not hold.
 - **Stuck payments wait.** If a provider never answers again, the payment stays in `requires_review` rather than risk a second charge. There is no screen for a person to settle it.
 - **Cards.** It only handles provider tokens. Storing card numbers brings PCI DSS rules.
-- **Cleanup.** Finished jobs and old idempotency keys are kept forever.
 - **Production hardening.** `DEMO_MODE` exposes fault switches and the demo API key by design. Merchant webhook URLs should be checked against internal addresses before letting merchants set their own.

@@ -1,11 +1,17 @@
 """Runs queued jobs. Start as many of these processes as you like: python -m app.worker"""
+import contextlib
 import logging
 import os
 import signal
 import threading
+import time
+from pathlib import Path
 
-from . import config, db
+from prometheus_client import start_http_server
+
+from . import config, db, maintenance
 from .jobs import Retry, backoff, claim, finish, reschedule
+from .observability import JOB_LATENCY, JOBS, WORKER_HEARTBEAT, log_context, setup_logging
 from .processor import process_payment, process_refund
 from .webhooks import deliver
 
@@ -19,23 +25,40 @@ def run_one():
         job = claim(c)
     if not job:
         return False
+    token = log_context.set({"job_id": job["id"], "job_kind": job["kind"], "ref": job["ref"], "claim": job["claims"]})
+    start = time.perf_counter()
+    result = "done"
     try:
         HANDLERS[job["kind"]](job["ref"])
     except Retry as e:
+        result = "retry"
+        log.info("retrying in %.2fs: %s", e.delay, e)
         with db.tx() as c:
             reschedule(c, job, e, e.delay)
     except Exception as e:  # a bug or an outage must never lose a payment, so keep trying
-        log.exception("job %s (%s %s) crashed", job["id"], job["kind"], job["ref"])
+        result = "crashed"
+        log.exception("job crashed")
         with db.tx() as c:
             reschedule(c, job, repr(e), backoff(job["claims"]))
     else:
         with db.tx() as c:
             finish(c, job)
+    finally:
+        JOBS.labels(job["kind"], result).inc()
+        JOB_LATENCY.labels(job["kind"]).observe(time.perf_counter() - start)
+        log_context.reset(token)
     return True
+
+
+def heartbeat():
+    WORKER_HEARTBEAT.set_to_current_time()
+    with contextlib.suppress(OSError):
+        Path(config.HEARTBEAT_FILE).touch()
 
 
 def loop(stop):
     while not stop.is_set():
+        heartbeat()
         try:
             if not run_one():
                 stop.wait(0.1)
@@ -44,21 +67,34 @@ def loop(stop):
             stop.wait(1)
 
 
+def housekeeping(stop):
+    while not stop.wait(config.CLEANUP_INTERVAL):
+        try:
+            maintenance.cleanup()
+        except Exception:
+            log.exception("cleanup failed; will try again next interval")
+
+
 def main():
-    logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel("WARNING")
+    setup_logging()
     config.validate()
     db.pool.open(wait=True, timeout=60)
     db.check_schema()
+    if config.WORKER_METRICS_PORT:
+        start_http_server(config.WORKER_METRICS_PORT)
     stop = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())
     threads = [threading.Thread(target=loop, args=(stop,)) for _ in range(int(os.getenv("WORKER_THREADS", 8)))]
+    if config.CLEANUP_INTERVAL > 0:
+        threads.append(threading.Thread(target=housekeeping, args=(stop,), daemon=True))
     for t in threads:
         t.start()
-    log.info("worker ready with %d threads", len(threads))
+    log.info("worker ready", extra={"threads": len(threads), "metrics_port": config.WORKER_METRICS_PORT})
     for t in threads:
-        t.join()  # on SIGTERM each thread finishes its current job first
+        if not t.daemon:
+            t.join()  # on SIGTERM each thread finishes its current job first
+    log.info("worker stopped")
     db.pool.close()
 
 

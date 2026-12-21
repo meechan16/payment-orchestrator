@@ -26,7 +26,8 @@ RDS = os.getenv("TEST_REDIS_URL", "redis://localhost:6379/14")
 assert "test" in DB
 env = {**os.environ, "DATABASE_URL": DB, "REDIS_URL": RDS, "MOCKS_URL": "http://127.0.0.1:9100", "DEMO_MODE": "true",
        "PROVIDER_TIMEOUT": "0.5", "MOCK_HANG": "1", "JOB_LEASE": "3", "BACKOFF_BASE": "0.1", "BACKOFF_CAP": "2",
-       "BREAKER_OPEN": "2", "WEBHOOK_ATTEMPTS": "100", "WEBHOOK_TIMEOUT": "1", "RATE_LIMIT": "100000"}
+       "BREAKER_OPEN": "2", "WEBHOOK_ATTEMPTS": "100", "WEBHOOK_TIMEOUT": "1", "RATE_LIMIT": "100000",
+       "WORKER_METRICS_PORT": "0", "LOG_FORMAT": "text"}
 random.seed(int(os.getenv("SEED", 7)))
 
 

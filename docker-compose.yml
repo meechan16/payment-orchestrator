@@ -1,5 +1,8 @@
 # Local demo. The passwords and keys here are placeholders: do not deploy them.
 # APP_ENV=production refuses to start with them.
+#
+#   docker compose up --build                            API, workers, mocks, Postgres, Redis
+#   docker compose --profile observability up --build    plus Prometheus (localhost:9090) and Grafana (localhost:3000)
 x-app: &app
   build: .
   environment:
@@ -8,6 +11,7 @@ x-app: &app
     REDIS_URL: redis://redis:6379/0
     MOCKS_URL: http://mocks:9000
     DEMO_MODE: "true"
+    RATE_LIMIT: ${RATE_LIMIT:-100}
   depends_on:
     migrate: {condition: service_completed_successfully}
     redis: {condition: service_healthy}
@@ -28,13 +32,33 @@ services:
   worker:
     <<: *app
     command: python -m app.worker
-    healthcheck: {disable: true}
+    healthcheck:  # the loop touches this file every time it looks for work
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-heartbeat') > 30)"]
+      interval: 10s
+      start_period: 20s
     stop_grace_period: 30s   # a worker finishes its current job after SIGTERM
     deploy: {replicas: 2}
   mocks:
     build: .
     command: uvicorn mocks.server:app --host 0.0.0.0 --port 9000
     healthcheck: {disable: true}
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    volumes: ["./ops/prometheus:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/concord.json
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
   postgres:
     image: postgres:16-alpine
     environment: {POSTGRES_USER: pay, POSTGRES_PASSWORD: pay, POSTGRES_DB: pay}
