@@ -24,6 +24,12 @@ METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")    # if set, /metrics needs "Auth
 WORKER_METRICS_PORT = int(os.getenv("WORKER_METRICS_PORT", "9200"))  # 0 turns the worker's metrics server off
 HEARTBEAT_FILE = os.getenv("HEARTBEAT_FILE", "/tmp/worker-heartbeat")  # noqa: S108  touched while the loop runs
 
+# One-process mode, for hosts that allow a single service (the free live demo). See app/serve.py.
+EMBEDDED_WORKER = os.getenv("EMBEDDED_WORKER", "false").lower() == "true"   # run worker threads inside the API
+EMBEDDED_MOCKS = os.getenv("EMBEDDED_MOCKS", "false").lower() == "true"     # serve the mock providers at /_mocks
+WORKER_THREADS = int(os.getenv("WORKER_THREADS", "8"))
+WORKER_IDLE_SLEEP = _f("WORKER_IDLE_SLEEP", 0.1)  # seconds between polls of an empty queue, per thread
+
 # Housekeeping, run by one worker at a time.
 CLEANUP_INTERVAL = _f("CLEANUP_INTERVAL", 300)              # seconds between runs; 0 turns it off
 JOB_RETENTION_DAYS = _f("JOB_RETENTION_DAYS", 7)            # finished jobs are kept this long for debugging
@@ -73,6 +79,8 @@ def problems() -> list[str]:
             found.append("STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_): this project never moves real money")
     if IDEMPOTENCY_KEY_TTL_HOURS < 1:
         found.append("IDEMPOTENCY_KEY_TTL_HOURS must be at least 1, or clients retrying a request could pay twice")
+    if EMBEDDED_MOCKS and not DEMO_MODE:
+        found.append("EMBEDDED_MOCKS only makes sense with DEMO_MODE=true")
     if REVIEW_AFTER < 1 or MAX_ATTEMPTS < 1 or WEBHOOK_ATTEMPTS < 1:
         found.append("REVIEW_AFTER, MAX_ATTEMPTS and WEBHOOK_ATTEMPTS must be at least 1")
     if APP_ENV == "production":

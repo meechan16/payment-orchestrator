@@ -5,6 +5,7 @@ Redis is an optimisation here, never a source of truth. Every function degrades 
 import json
 import logging
 import time
+from typing import Any
 
 import redis
 from redis.backoff import NoBackoff
@@ -22,10 +23,10 @@ def connect(url):
                                 retry=Retry(NoBackoff(), 0))
 
 
-r = connect(config.REDIS_URL)
+r: Any = connect(config.REDIS_URL) if config.REDIS_URL else None  # REDIS_URL="" runs without Redis on purpose
 
 # Only a newer version may replace a cached payment, so a slow reader cannot put stale data back.
-_put = r.register_script("""
+_put: Any = r and r.register_script("""
 local cur = redis.call('HGET', KEYS[1], 'v')
 if cur and tonumber(cur) >= tonumber(ARGV[1]) then return 0 end
 redis.call('HSET', KEYS[1], 'v', ARGV[1], 'body', ARGV[2])
@@ -36,6 +37,8 @@ return 1""")
 def _safe(default):
     def wrap(fn):
         def inner(*a, **k):
+            if r is None:
+                return default
             try:
                 return fn(*a, **k)
             except redis.RedisError as e:

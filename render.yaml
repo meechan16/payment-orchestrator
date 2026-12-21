@@ -1,0 +1,39 @@
+# Render Blueprint for the free live demo: the whole system in one free web service.
+# Postgres comes from Neon and Redis from Upstash, both on their free plans. See docs/deploy.md.
+services:
+  - type: web
+    name: concord
+    runtime: docker
+    plan: free
+    region: singapore          # put Neon and Upstash in the same region (AWS ap-southeast-1)
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m app.serve
+    healthCheckPath: /readyz
+    autoDeployTrigger: checksPass  # deploy main only after CI passes
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: EMBEDDED_WORKER     # free plans have no background workers, so jobs run inside the API process
+        value: "true"
+      - key: EMBEDDED_MOCKS      # the pretend providers and shop live at /_mocks in the same process
+        value: "true"
+      - key: MIGRATE_ON_START    # free plans have no pre-deploy command
+        value: "true"
+      - key: WORKER_THREADS
+        value: "2"
+      - key: WORKER_IDLE_SLEEP   # poll an empty queue once a second, to stay inside Neon's free compute
+        value: "1"
+      - key: DATABASE_URL        # Neon's *direct* connection string (not the -pooler one), with sslmode=require
+        sync: false
+      - key: REDIS_URL           # Upstash's rediss:// URL. Leave empty to run without Redis.
+        sync: false
+      - key: DEMO_API_KEY        # shown on the public dashboard on purpose; it only reaches the mock providers
+        generateValue: true
+      - key: DEMO_WEBHOOK_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN         # opens /admin; copy it from the Render dashboard
+        generateValue: true
+      - key: METRICS_TOKEN       # /metrics needs it, so the public can't scrape internals
+        generateValue: true
