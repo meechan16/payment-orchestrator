@@ -10,6 +10,12 @@ Python, FastAPI, PostgreSQL, Redis, Docker, with Stripe in test mode. The other 
 
 **Live demo: [concord-gely.onrender.com](https://concord-gely.onrender.com)** (runs free on Render, Neon and Upstash in Singapore; [deploy your own in a few minutes](docs/deploy.md)). It sleeps when idle, so the first visit takes about a minute. [`/readyz`](https://concord-gely.onrender.com/readyz) shows Postgres and Redis status.
 
+### Two-minute demo (with voiceover)
+
+[![Demo: breaking providers on purpose while Concord keeps every payment correct. Click to watch with sound.](docs/demo/demo-preview.gif)](docs/demo/concord-demo.mp4)
+
+**[▶ Watch the full demo with narration](docs/demo/concord-demo.mp4)** (2 min, MP4). It shows double-clicked payments, a provider that takes the money and loses the reply, a provider outage with failover, failing merchant webhooks, and a payment settled by hand on the review screen. The voice is AI-generated ([Kokoro](https://github.com/hexgrad/kokoro)); how it was made is in [docs/demo](docs/demo/README.md).
+
 ![Dashboard](dashboard.png)
 
 ## Run it
