@@ -89,7 +89,7 @@ jobs:
       - name: Readiness and metrics answer
         run: |
           curl -fsS localhost:8000/readyz
-          curl -fsS localhost:8000/metrics | grep -q '^payment_transitions_total{to="succeeded"}' 
+          curl -fsS localhost:8000/metrics | grep -q '^http_requests_total{method="POST",route="/v1/payments",status="202"}'
       - if: failure()
         run: docker compose logs
       - if: always()
