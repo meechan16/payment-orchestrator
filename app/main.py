@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import secrets
+import threading
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -37,8 +38,17 @@ async def lifespan(_):
         demo.seed()
     else:  # the demo merchant's key is public, so it must not work outside demo mode
         db.disable_merchant(config.DEMO_MERCHANT)
-    log.info("api ready", extra={"demo_mode": config.DEMO_MODE, "app_env": config.APP_ENV})
+    stop, threads = threading.Event(), []
+    if config.EMBEDDED_WORKER:
+        from . import worker
+        threads = worker.start(stop)
+    log.info("api ready", extra={"demo_mode": config.DEMO_MODE, "app_env": config.APP_ENV,
+                                 "embedded_worker": config.EMBEDDED_WORKER, "embedded_mocks": config.EMBEDDED_MOCKS})
     yield
+    stop.set()
+    for t in threads:
+        if not t.daemon:
+            t.join(timeout=config.JOB_LEASE)  # let each finish its current job
     REGISTRY.unregister(_queue_collector)
     db.pool.close()
 
@@ -354,7 +364,8 @@ def readyz():
             c.execute("SELECT 1")
     except (OperationalError, PoolTimeout):
         return JSONResponse({"status": "unavailable", "postgres": "down"}, 503)
-    return {"status": "ok", "postgres": "up", "redis": "up" if cache.ping() else "degraded"}
+    redis = "off" if cache.r is None else "up" if cache.ping() else "degraded"
+    return {"status": "ok", "postgres": "up", "redis": redis}
 
 
 @app.get("/metrics", include_in_schema=False)
@@ -371,3 +382,7 @@ app.add_middleware(LimitBody)
 if config.DEMO_MODE:
     from .demo import router
     app.include_router(router)
+
+if config.EMBEDDED_MOCKS:  # the pretend providers and merchant shop, at MOCKS_URL = http://127.0.0.1:$PORT/_mocks
+    from mocks.server import app as mocks_app
+    app.mount("/_mocks", mocks_app)

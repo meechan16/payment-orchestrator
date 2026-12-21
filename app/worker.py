@@ -1,7 +1,6 @@
 """Runs queued jobs. Start as many of these processes as you like: python -m app.worker"""
 import contextlib
 import logging
-import os
 import signal
 import threading
 import time
@@ -61,7 +60,7 @@ def loop(stop):
         heartbeat()
         try:
             if not run_one():
-                stop.wait(0.1)
+                stop.wait(config.WORKER_IDLE_SLEEP)
         except Exception:  # database unreachable: the lease will return the job later
             log.exception("worker loop error")
             stop.wait(1)
@@ -75,6 +74,17 @@ def housekeeping(stop):
             log.exception("cleanup failed; will try again next interval")
 
 
+def start(stop):
+    """Start the job threads and housekeeping. Returns the threads; set stop to wind them down."""
+    threads = [threading.Thread(target=loop, args=(stop,), name=f"worker-{i}") for i in range(config.WORKER_THREADS)]
+    if config.CLEANUP_INTERVAL > 0:
+        threads.append(threading.Thread(target=housekeeping, args=(stop,), daemon=True, name="housekeeping"))
+    for t in threads:
+        t.start()
+    log.info("worker ready", extra={"threads": len(threads)})
+    return threads
+
+
 def main():
     setup_logging()
     config.validate()
@@ -85,12 +95,7 @@ def main():
     stop = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())
-    threads = [threading.Thread(target=loop, args=(stop,)) for _ in range(int(os.getenv("WORKER_THREADS", 8)))]
-    if config.CLEANUP_INTERVAL > 0:
-        threads.append(threading.Thread(target=housekeeping, args=(stop,), daemon=True))
-    for t in threads:
-        t.start()
-    log.info("worker ready", extra={"threads": len(threads), "metrics_port": config.WORKER_METRICS_PORT})
+    threads = start(stop)
     for t in threads:
         if not t.daemon:
             t.join()  # on SIGTERM each thread finishes its current job first

@@ -6,7 +6,9 @@ This is version 2 of **Concord**, a payment orchestration system I started desig
 
 Takes a payment request, gets it through one of several payment providers, and never charges the customer twice, even when providers time out, workers die, or the client sends the same request again.
 
-Python, FastAPI, PostgreSQL, Redis, Docker. The providers and the merchant are mocks that you can break on purpose; no real money is involved.
+Python, FastAPI, PostgreSQL, Redis, Docker, with Stripe in test mode. The other providers and the merchant are mocks that you can break on purpose; no real money is involved.
+
+**Live demo:** runs free on Render, Neon and Upstash; [deploy your own in a few minutes](docs/deploy.md). It sleeps when idle, so the first visit takes about a minute.
 
 ![Dashboard](dashboard.png)
 
@@ -27,6 +29,19 @@ curl -X POST localhost:8000/v1/payments \
 Run it twice: the second reply is the same payment, with an `Idempotent-Replayed: true` header.
 
 ## How a payment moves
+
+```mermaid
+flowchart LR
+    M[Merchant] -- "POST /v1/payments<br/>Idempotency-Key" --> API
+    API -- "one transaction:<br/>payment + key + job" --> PG[(Postgres<br/>source of truth)]
+    API -. "cache, rate limit,<br/>breakers (optional)" .-> R[(Redis)]
+    W[Workers] -- "claim job under a lease<br/>(FOR UPDATE SKIP LOCKED)" --> PG
+    W -- "attempt id as the<br/>provider's idempotency key" --> P1[atlas / birch mocks]
+    W --> S[Stripe test mode]
+    W -- "signed webhooks,<br/>at least once" --> M
+    O[Operator] -- "/admin: keys,<br/>review screen" --> API
+    PG -. "/metrics" .-> PR[Prometheus + Grafana]
+```
 
 ```
 client ── POST /v1/payments ──> API ── one transaction ──> Postgres: payment + idempotency key + job
@@ -101,10 +116,12 @@ One image, three commands. Run the migration once per deploy, then start as many
 | Role | Command |
 |---|---|
 | Migrate | `python -m app.migrate` |
-| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000` (the image's default) |
+| API | `python -m app.serve` (the image's default; listens on `$PORT`) |
 | Worker | `python -m app.worker` |
 
 The API and workers refuse to start against a database that is behind the code, and point you at the migrate command. Schema changes are Alembic revisions in `migrations/versions/`. A database created before Alembic is adopted automatically on its first migrate.
+
+The free live demo can't run separate processes, so it runs all three in one: see [docs/deploy.md](docs/deploy.md).
 
 Settings come from the environment (`app/config.py`). With `APP_ENV=production` the processes refuse to start with the placeholder passwords from `docker-compose.yml`, and `DEMO_MODE` needs its own `DEMO_API_KEY` and `DEMO_WEBHOOK_SECRET`. Whenever `DEMO_MODE` is off, the demo merchant is switched off, so its well-known key stops working even on a database that was once used for a demo. Dependencies are pinned in `requirements.lock`.
 
@@ -220,7 +237,8 @@ API keys are 256 random bits, shown once, stored only as a SHA-256 hash, and a m
 |---|---|---|
 | Dec 2025 | Problem statement, guarantees and first design (planned in Java and Spring Boot) | `docs/prd.md`, `docs/design.md`, `docs/design-notes.md` |
 | Mar 2026 | v1 in Python: FastAPI, SQLAlchemy, a transactional outbox to SQS, mock gateways | commit `8614707`, notes in `docs/v1/` |
-| Dec 2026 | v2, this code: a rewrite that fixes v1's correctness bugs and adds failover, refunds, webhooks, a ledger and a chaos test | current tree |
+| Dec 2026 | v2: a rewrite that fixes v1's correctness bugs and adds failover, refunds, webhooks, a ledger and a chaos test | commit `3bd89a5` |
+| Dec 2026 | Production work: Alembic, CI, logs, metrics, alerts, cleanup, load test, Stripe, API keys, review screen, SSRF guard, free deployment | pull requests #1, #5, #7 and the deployment one; why in `docs/decisions.md` |
 
 v1 got the big ideas right: Postgres as the source of truth, an outbox, never treating a timeout as a failure. Running it showed four places where it broke those rules:
 
