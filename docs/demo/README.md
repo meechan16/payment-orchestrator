@@ -1,6 +1,6 @@
 # Demo video
 
-`concord-demo.mp4` is a real recording of the dashboard and review screen, with an AI voiceover.
+`concord-demo.mp4` is a real recording of the dashboard and review screen, with an AI voiceover. It predates the current look of both screens.
 
 How it was made:
 

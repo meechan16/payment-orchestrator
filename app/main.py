@@ -6,11 +6,13 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from psycopg import OperationalError
 from psycopg.types.json import Json
@@ -141,6 +143,8 @@ async def harden(request: Request, call_next):
     response.headers.update(SECURITY_HEADERS)
     if request.url.path.startswith(("/v1/", "/admin")):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/assets/"):  # fonts never change; the stylesheet must match the page it came with
+        response.headers["Cache-Control"] = "max-age=31536000" if request.url.path.endswith(".woff2") else "no-cache"
     if config.APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -377,6 +381,7 @@ def metrics(authorization: Annotated[str, Header()] = ""):
 
 app.include_router(admin.router)
 app.include_router(admin.page)
+app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "static" / "assets"), name="assets")
 app.add_middleware(LimitBody)
 
 if config.DEMO_MODE:

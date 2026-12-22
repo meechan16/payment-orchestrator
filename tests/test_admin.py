@@ -1,4 +1,5 @@
 """Operator API, API keys, settling stuck payments, webhook URL checks and request hardening."""
+import re
 import time
 
 import pytest
@@ -167,3 +168,15 @@ def test_oversized_bodies_are_refused(client, monkeypatch):
         yield b"x" * 400 + b'"}'
     r = client.post("/v1/payments", content=chunks(), headers={"Idempotency-Key": "big2", "Content-Type": "application/json"})
     assert r.status_code == 413
+
+
+def test_review_screen_loads_only_our_own_assets(client):
+    """The page's CSP allows nothing from elsewhere, so everything it links must be served by us."""
+    page = client.get("/admin").text
+    links = re.findall(r'(?:href|src)="(/assets/[^"]+)"', page)
+    css = client.get("/assets/concord.css")
+    assert "/assets/concord.css" in links and css.headers["cache-control"] == "no-cache"
+    fonts = re.findall(r"url\(([^)]+)\)", css.text)
+    assert fonts
+    for path in [*links, *(f"/assets/{f}" for f in fonts)]:
+        assert client.get(path).status_code == 200, path

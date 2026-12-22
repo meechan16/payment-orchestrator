@@ -1,0 +1,33 @@
+/* Shared look of the dashboard and the review screen. Petrol is the brand; green, marigold and red only ever mean
+   settled, not certain yet, and failed. */
+@font-face{font-family:Figtree;src:url(figtree-latin-ext-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Figtree;src:url(figtree-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212}
+:root{color-scheme:light dark;
+  --petrol:light-dark(#07303a,#06262e);--petrol-2:light-dark(#0f414d,#0d3742);--petrol-line:#3b6974;--mist:#b4cdd1;--mint:#7fd6bd;--gold:#f3bd4e;--coral:#ff9a8a;
+  --page:light-dark(#eef3f3,#091a1f);--surface:light-dark(#fff,#0f252b);--raise:light-dark(#e3eff0,#173740);
+  --ink:light-dark(#0b2a32,#e8f1f1);--soft:light-dark(#4d676d,#9db5b9);--line:light-dark(#d5e0e1,#23414a);--field:light-dark(#7e979c,#54757d);
+  --ok:light-dark(#0c7350,#7fd6bd);--wait:light-dark(#8a5a00,#f3bd4e);--bad:light-dark(#b3301f,#ff9a8a);
+  --ok-bg:light-dark(#dcf3e9,#12403a);--wait-bg:light-dark(#fdefce,#40361a);--bad-bg:light-dark(#fce4df,#472622);--idle-bg:light-dark(#e6edee,#1c3840)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:400 15px/1.5 Figtree,system-ui,sans-serif;font-feature-settings:"tnum"}
+h1,h2,h3,p,ol,dl,dd{margin:0;padding:0}ol{list-style:none}
+h1,h2{letter-spacing:-.015em;line-height:1.2}h2{font-size:18px;font-weight:650}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:max(20px,3vw)}
+.band{background:var(--petrol);color:#fff}
+.top{display:flex;align-items:center;gap:8px 28px;min-height:64px;flex-wrap:wrap;padding-block:10px}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:-.02em;color:#fff;text-decoration:none}.brand img{width:32px;height:32px}
+.top nav{display:flex;gap:4px}.top nav a{color:var(--mist);text-decoration:none;padding:8px 12px;border-radius:6px;font-weight:550}
+.top nav a:hover{color:#fff}.top nav a[aria-current]{color:#fff;background:var(--petrol-2)}
+button,input,select{font:inherit;color:inherit}
+button{min-height:42px;padding:0 16px;border-radius:8px;border:1px solid var(--field);background:transparent;font-weight:600;cursor:pointer}
+button:hover{background:var(--raise)}button:disabled{opacity:.55;cursor:default}
+button.go{background:var(--petrol);border-color:var(--petrol);color:#fff}button.go:hover{background:var(--petrol-2)}
+button.bad{color:var(--bad);border-color:currentColor}button.bad:hover{background:var(--bad-bg)}
+.band button{border-color:var(--petrol-line);color:#fff}.band button:hover{background:var(--petrol-2)}
+.band button.go{background:var(--mint);border-color:var(--mint);color:#07303a}.band button.go:hover{background:#a5e6d3}
+:focus-visible{outline:3px solid light-dark(#0c8296,#7fd6bd);outline-offset:2px}.band :focus-visible{outline-color:#fff}
+.pill{display:inline-flex;align-items:center;gap:7px;border-radius:99px;padding:2px 11px 2px 9px;font-size:14px;font-weight:600;white-space:nowrap;background:var(--idle-bg);color:var(--soft)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.wait{background:var(--wait-bg);color:var(--wait)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

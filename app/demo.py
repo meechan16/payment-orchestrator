@@ -41,7 +41,7 @@ def dashboard():
 def state():
     with db.tx() as c:
         payments = c.execute("""
-            SELECT p.id, p.amount, p.currency, p.status, p.provider, p.failure_code,
+            SELECT p.id, p.amount, p.currency, p.status, p.provider, p.failure_code, p.created_at,
                    coalesce(json_agg(json_build_object('provider', a.provider, 'status', a.status, 'sends', a.sends)
                             ORDER BY a.seq) FILTER (WHERE a.id IS NOT NULL), '[]') attempts
             FROM (SELECT * FROM payments WHERE merchant_id=%s ORDER BY created_at DESC LIMIT 40) p
@@ -51,8 +51,12 @@ def state():
         counts = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM payments GROUP BY 1")}
         hooks = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM webhook_deliveries GROUP BY 1")}
         retries = c.execute("SELECT coalesce(sum(sends),0)::bigint - count(DISTINCT payment_id) n FROM attempts").fetchone()["n"]
+        volume = {r["provider"]: r["s"] for r in c.execute("""
+            SELECT provider, sum(amount - refunded_amount)::bigint s FROM payments
+            WHERE currency='INR' AND status IN ('succeeded', 'partially_refunded', 'refunded') GROUP BY 1""")}
     mock = http.get("/_control").json()
     return {"api_key": API_KEY, "payments": payments, "counts": counts, "webhooks": hooks, "retries": retries,
+            "volume": volume,
             "providers": [{"name": n, "mode": mock["modes"].get(n), "open": cache.breaker_open(n)} for n in config.PROVIDERS],
             "shop": mock["shop"], "audit": audit()}
 
