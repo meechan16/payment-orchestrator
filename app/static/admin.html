@@ -3,42 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Concord · Payments waiting for review</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Review, Concord</title>
+<link rel="icon" href="/assets/mark.svg">
+<link rel="stylesheet" href="/assets/concord.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e10);--ink:light-dark(#111113,#f4f4f5);--soft:light-dark(#5c5c61,#a8a8ad);--line:light-dark(#dcdcdf,#36363b);--hot:light-dark(#d93a08,#ff6a3c);--card:light-dark(#f6f6f7,#17171a)}
-*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:1000px;margin:0 auto;padding:40px 20px 80px}
-h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;line-height:1.1;margin:0 0 8px}p{margin:0;color:var(--soft)}
-button,input{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:8px;min-height:44px;padding:0 14px}
-button{cursor:pointer}button.go{background:var(--ink);color:var(--bg);font-weight:600}button.bad{border-color:var(--hot);color:var(--hot)}
-:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.token{display:flex;gap:8px;margin:28px 0 32px;flex-wrap:wrap}.token input{flex:1 1 280px}
-.status{min-height:24px;margin-bottom:16px;color:var(--soft)}.status.err{color:var(--hot)}
-article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
-article header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
-article h2{font-size:18px;margin:0;font-variant-numeric:tabular-nums}code{font:14px ui-monospace,monospace}
-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:500}
-.act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.act input{grid-column:1/-1}
-.act .buttons{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
-.empty{padding:40px;text-align:center;border:1.5px dashed var(--line);border-radius:12px}
+.lede{max-width:72ch;color:var(--soft);padding-bottom:20px}main{padding-bottom:48px}#signOut{margin-left:auto}
+.token{display:flex;gap:8px;align-items:end;max-width:440px}.token label{flex:1}
+label{display:grid;gap:4px}input{width:100%}label small{font-size:13px;color:var(--soft)}
+.status{padding-bottom:16px}.status:empty{display:none}.status.err{color:var(--bad)}
+article{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;border-top:1px solid var(--line);padding-block:20px 28px}
+.facts h2{font-size:16px;line-height:24px}.facts dl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 12px;margin:8px 0 16px}dt{color:var(--soft)}
+.scroll{overflow-x:auto}td code{white-space:nowrap}
+.act{display:grid;gap:16px;align-content:start}.buttons{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:900px){article{grid-template-columns:minmax(0,1fr);gap:20px}}
 </style>
 </head>
 <body>
-<main>
-  <h1>Payments waiting for review</h1>
-  <p>These payments reached a provider that never gave a clear answer, so Concord stopped short of charging again. Check the provider's own dashboard, then settle each one here. Workers keep asking the provider in the meantime.</p>
-  <form class="token" id="tokenForm">
-    <input id="token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token">
-    <button class="go" type="submit">Load</button>
-  </form>
+<header class="top"><div class="wrap"><strong>Concord</strong>
+  <nav aria-label="Main"><a href="/" id="home" hidden>Payments</a><a href="/admin" aria-current="page">Review</a></nav>
+  <button type="button" class="text" id="signOut" hidden>Sign out</button></div></header>
+<main class="wrap">
+  <div class="head"><h1>Review</h1></div>
+  <p class="lede">The provider did not confirm the outcome of these payments. Check its dashboard, then record the result. Concord keeps asking the provider in the meantime.</p>
   <div class="status" id="status" role="status" aria-live="polite"></div>
+  <form class="token" id="tokenForm">
+    <label>Admin token<input id="token" type="password" autocomplete="off" required></label>
+    <button class="go" type="submit">Sign in</button>
+  </form>
   <section id="list"></section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const money = (p) => (p.amount / 100).toLocaleString(undefined, {minimumFractionDigits: 2}) + " " + p.currency;
+const money = (p) => (p.amount / 100).toLocaleString(p.currency === "INR" ? "en-IN" : "en", {style: "currency", currency: p.currency});
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const field = (label, hint, input) => el("label", {}, label, input, el("small", {textContent: hint}));
 
 function say(text, isError = false) { $("status").textContent = text; $("status").className = "status" + (isError ? " err" : ""); }
 
@@ -46,44 +46,58 @@ async function api(path, options = {}) {
   const res = await fetch(path, {...options, headers: {"Authorization": "Bearer " + sessionStorage.getItem("adminToken"),
                                                        "Content-Type": "application/json"}});
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ? body.error.message : "HTTP " + res.status);
+  if (!res.ok) throw Object.assign(new Error(body.error ? body.error.message : "HTTP " + res.status), {status: res.status});
   return body;
 }
 
 function card(p) {
   const rows = p.attempts.map((a) => el("tr", {}, el("td", {}, el("code", {textContent: a.id})),
-    el("td", {textContent: a.provider}), el("td", {textContent: a.status}), el("td", {textContent: String(a.sends)}),
+    el("td", {textContent: cap(a.provider)}), el("td", {textContent: cap(a.status)}), el("td", {textContent: String(a.sends)}),
     el("td", {textContent: a.error || ""})));
-  const note = el("input", {placeholder: "What you checked, e.g. \"atlas dashboard shows charge captured\""});
-  const ref = el("input", {placeholder: "Provider's charge id (if it succeeded)"});
+  const note = el("input", {});
+  const ref = el("input", {});
   note.setAttribute("aria-label", "Note"); ref.setAttribute("aria-label", "Provider charge id");
   const act = async (path, body, done) => {
-    try { await api(`/admin/payments/${encodeURIComponent(p.id)}/${path}`, {method: "POST", body: JSON.stringify(body)}); say(done); load(); }
+    try { await api(`/admin/payments/${encodeURIComponent(p.id)}/${path}`, {method: "POST", body: JSON.stringify(body)}); say(done); await load(); }
     catch (e) { say(e.message, true); }
   };
   const resolve = (outcome) => {
     if (note.value.trim().length < 3) { say("Write a short note saying what you checked first.", true); note.focus(); return; }
     act("resolve", {outcome, note: note.value.trim(), provider_ref: ref.value.trim() || null}, `${p.id} marked ${outcome}.`);
   };
+  const facts = [["Merchant", p.merchant_id], ["Created", new Date(p.created_at).toLocaleString()], ["ID", el("code", {textContent: p.id})]];
   return el("article", {},
-    el("header", {}, el("h2", {}, el("code", {textContent: p.id})), el("span", {textContent: `${money(p)} · ${p.merchant_id} · since ${new Date(p.created_at).toLocaleString()}`})),
-    el("table", {}, el("thead", {}, el("tr", {}, ...["Attempt", "Provider", "Status", "Sends", "Last error"].map((h) => el("th", {textContent: h})))), el("tbody", {}, ...rows)),
-    el("div", {className: "act"}, note, ref, el("div", {className: "buttons"},
-      el("button", {type: "button", textContent: "Ask the provider again now", onclick: () => act("recheck", {}, `Asked again about ${p.id}.`)}),
-      el("button", {type: "button", className: "go", textContent: "It succeeded", onclick: () => resolve("succeeded")}),
-      el("button", {type: "button", className: "bad", textContent: "It failed", onclick: () => resolve("failed")}))));
+    el("div", {className: "facts"},
+      el("h2", {textContent: money(p)}),
+      el("dl", {}, ...facts.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {}, v)])),
+      el("div", {className: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, ...["Attempt", "Provider", "Status", "Requests", "Last error"].map((h) => el("th", {textContent: h})))), el("tbody", {}, ...rows)))),
+    el("div", {className: "act"},
+      field("What you checked", "Saved in the payment's history.", note),
+      field("Provider charge ID", "Only if the payment succeeded.", ref),
+      el("div", {className: "buttons"},
+        el("button", {type: "button", className: "go", textContent: "Mark as succeeded", onclick: () => resolve("succeeded")}),
+        el("button", {type: "button", textContent: "Mark as failed", onclick: () => resolve("failed")}),
+        el("button", {type: "button", textContent: "Ask provider again", onclick: () => act("recheck", {}, `Asked again about ${p.id}.`)}))));
 }
+
+function signedIn(yes) { $("tokenForm").hidden = yes; $("signOut").hidden = !yes; if (!yes) $("list").replaceChildren(); }
 
 async function load() {
   try {
     const {data} = await api("/admin/payments?status=requires_review");
-    $("list").replaceChildren(...(data.length ? data.map(card) : [el("p", {className: "empty", textContent: "Nothing is waiting for review."})]));
-    if (!$("status").textContent) say(`${data.length} waiting.`);
-  } catch (e) { $("list").replaceChildren(); say(e.message, true); }
+    signedIn(true);
+    $("list").replaceChildren(...(data.length ? data.map(card) : [el("div", {className: "empty"},
+      el("p", {textContent: "No payments need review."}))]));
+  } catch (e) {
+    if (e.status === 401 || e.status === 404) { sessionStorage.removeItem("adminToken"); signedIn(false); }
+    say(e.message, true);
+  }
 }
 
 $("tokenForm").addEventListener("submit", (e) => { e.preventDefault(); sessionStorage.setItem("adminToken", $("token").value); say(""); load(); });
+$("signOut").addEventListener("click", () => { sessionStorage.removeItem("adminToken"); $("token").value = ""; say(""); signedIn(false); $("token").focus(); });
 if (sessionStorage.getItem("adminToken")) load();
+fetch("/", {method: "HEAD"}).then((r) => { $("home").hidden = !r.ok; }).catch(() => {});  // the payments page only exists in demo mode
 </script>
 </body>
 </html>

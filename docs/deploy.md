@@ -31,7 +31,7 @@ Measured in a container held to Render's limits (512 MB, 0.1 CPU): about 90 MB o
    [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/meechan16/payment-orchestrator)
 
 4. **Check it.** Open `https://<your-service>.onrender.com`. The first request after a sleep takes about a minute.
-   - Press *Send 25* on the dashboard.
+   - Press *Create 25* on the dashboard.
    - `/readyz` should say `{"status":"ok","postgres":"up","redis":"up"}`.
 5. **Admin.** Copy `ADMIN_TOKEN` from the service's *Environment* tab in Render, then open `/admin`.
 

@@ -1,57 +1,85 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Payment orchestrator</title>
+<title>Payments, Concord</title>
+<link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/concord.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e10);--ink:light-dark(#111113,#f4f4f5);--soft:light-dark(#5c5c61,#a8a8ad);--line:light-dark(#dcdcdf,#36363b);--hot:light-dark(#d93a08,#ff6a3c)}
-*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:1240px;margin:auto;padding:24px max(4vw,16px) 64px}
-h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;line-height:1.1;margin:0}h2{font-size:20px;margin:0 0 12px}p{margin:0;color:var(--soft)}
-button,select{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
-button.go{background:var(--ink);color:var(--bg);font-weight:600}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}header div:last-child{display:flex;flex-wrap:wrap;gap:10px}
-.nums{display:flex;flex-wrap:wrap;gap:16px 44px;margin:32px 0;padding:20px 0;border-block:2px solid var(--ink)}
-.nums b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.nums span{color:var(--soft);font-size:15px}
-.faults{display:flex;flex-wrap:wrap;gap:16px 32px;margin-bottom:36px}.faults label{display:grid;gap:4px;font-weight:600}.faults small{font-weight:400;color:var(--soft);font-size:14px;min-height:21px}
-.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px;align-items:start}
-.row{display:grid;grid-template-columns:104px 150px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:6px 8px}
-.row:hover,.row[aria-pressed=true]{background:light-dark(#f1f1f3,#1d1d21)}
-.dots{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;color:var(--soft)}.dots i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--hot);margin-right:5px;vertical-align:-1px}
-.dots i.succeeded{background:var(--ink);border-color:var(--ink)}.dots i.pending{border-color:var(--soft)}.dots i.declined{background:var(--hot)}
-.bad{color:var(--hot)}ol{list-style:none;margin:0;padding:0}#log li{padding:8px 0;border-top:1px solid var(--line)}#log small{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
-@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:90px 130px minmax(0,1fr)}}
-</style></head><body><main>
-<header><div><h1>Payment orchestrator</h1><p id="status">Connecting</p></div>
-<div><button class="go" id="one">Send a payment</button><button id="many">Send 25</button><button id="decline">Send a declined card</button></div></header>
-<div class="nums" id="nums"></div>
-<h2>Break things</h2><div class="faults" id="faults"></div>
-<div class="cols"><section><h2>Payments</h2><div id="list"><p>None yet. Send one to see it move.</p></div></section>
-<section><h2>Timeline</h2><ol id="log"><li>Pick a payment to see every step it took.</li></ol></section></div>
-</main><script>
+.test{background:var(--sub);border-bottom:1px solid var(--line)}.test .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-block:10px}
+.test label{display:flex;align-items:center;gap:8px}.test select{width:236px}
+.sums{display:flex;flex-wrap:wrap;gap:12px 40px;padding-bottom:20px}.sums dt{color:var(--soft);font-size:13px}.sums dd{font-size:16px;line-height:24px}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0;height:36px;color:var(--soft);white-space:nowrap}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--link)}.tabs button:focus-visible{outline-offset:-2px}
+.cols{display:flex;gap:32px;align-items:flex-start;padding-bottom:48px}.cols>section{flex:1;min-width:0}
+.cols thead th{width:var(--w)}
+#list td,#list code{white-space:nowrap}#list tr{cursor:pointer}#list tr:hover td,#list tr[aria-selected=true] td{background:var(--sub)}
+th.num,td.num{padding-right:32px}#foot{padding-top:12px;color:var(--soft);font-size:13px}
+#detail{flex:0 0 360px;position:sticky;top:0;max-height:100vh;overflow:auto;border-left:1px solid var(--line);padding:0 0 24px 24px}
+#detail header{display:flex;justify-content:space-between;align-items:center;height:36px}
+#sum{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 12px;padding:8px 0 20px}#sum dt{color:var(--soft)}
+#log td:first-child{white-space:nowrap;color:var(--soft);width:100px}#log small{display:block;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+@media(max-width:1239px){.cols:has(#detail:not([hidden])) .late{display:none}}
+@media(max-width:1000px){#detail{position:fixed;inset:0;max-height:none;background:var(--bg);border:0;padding:8px 24px 24px;z-index:1}}
+@media(max-width:700px){.test label{width:100%;justify-content:space-between}.test select{width:auto;flex:0 1 230px}.wide{display:none}.cols thead th{width:auto}#detail{padding-inline:16px}th.num,td.num{padding-right:16px}.head div button{flex:1 0 auto}}
+</style></head><body>
+<header class="top"><div class="wrap"><strong>Concord</strong><nav aria-label="Main"><a href="/" aria-current="page">Payments</a><a href="/admin">Review</a></nav></div></header>
+<div class="test"><div class="wrap" id="test"><span>Test mode</span></div></div>
+<main class="wrap">
+<div class="head"><h1>Payments</h1><div><button id="decline">Create declined payment</button><button id="many">Create 25</button><button class="go" id="one">Create payment</button></div></div>
+<p id="status" class="bad" role="status"></p>
+<dl class="sums" id="sums"></dl>
+<div class="cols">
+<section><div class="tabs" id="tabs"></div>
+<table><thead><tr><th class="num" style="--w:116px">Amount</th><th style="--w:128px">Status</th><th style="--w:120px">Provider</th><th class="num wide" style="--w:96px">Requests</th><th class="wide late">Payment ID</th><th class="wide late">Created</th></tr></thead><tbody id="list"></tbody></table>
+<p id="foot">Loading</p></section>
+<aside id="detail" aria-label="Payment details" hidden><header><h2>Payment details</h2><button class="text" id="close">Close</button></header><dl id="sum"></dl><h2>Events</h2><table><tbody id="log"></tbody></table></aside>
+</div></main><script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-const WHAT={healthy:'Working normally',down:'Refuses every request',hang:'Never answers',lost:'Takes the money, loses the reply',flaky:'Random mix of failures'};
-const SHOP={healthy:'Receiving webhooks',down:'Returns an error every time',flaky:'Fails at random'};
-let key='',picked=null,built=false;
+const MODES={healthy:'Working normally',down:'Refuses every request',hang:'Never answers',lost:'Takes the money, loses the reply',flaky:'Random mix of failures'};
+const SHOP={healthy:'Accepts every event',down:'Returns an error every time',flaky:'Fails at random'};
+const TABS=[['','All'],['succeeded','Succeeded'],['processing','Processing'],['requires_review','Needs review'],['failed','Failed']];
+const STATUS={requires_review:['Needs review','wait'],failed:['Failed','bad']};
+const EVENTS={'payment.created':['Created'],'payment.processing':['Processing'],'payment.succeeded':['Succeeded'],'payment.failed':['Failed','bad'],'payment.requires_review':['Sent to review','wait'],
+  'attempt.started':['Sent to @'],'attempt.succeeded':['Charged by @'],'attempt.declined':['Declined by @','bad'],'attempt.failed':['Not processed by @','bad'],'attempt.unknown':['No confirmation from @','wait'],
+  'attempt.resolved_by_hand':['Settled by hand'],'refund.failed':['Refund failed','bad']};
+const SIGN={INR:'₹',USD:'$',EUR:'€',GBP:'£'};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),words=s=>cap(s.replace(/[._]/g,' '));
+const money=(n,c='INR')=>(SIGN[c]||c+' ')+(n/100).toLocaleString(c==='INR'?'en-IN':'en',{minimumFractionDigits:2});
+const clock=t=>new Date(t).toLocaleTimeString([],{hour12:false}),day=t=>new Date(t).toLocaleDateString([],{day:'numeric',month:'short'})+', '+clock(t);
+const status=s=>{const [t,c]=STATUS[s]||[words(s)];return `<span class="${c||''}">${esc(t)}</span>`};
+const put=(id,html)=>{const e=$(id);if(e.last!==html){e.last=html;e.innerHTML=html}};      // leaves the DOM alone when nothing changed
+let key='',tab='',picked=null,built=false,rows=[],notice='',noticeUntil=0;
+const say=t=>{notice=t;noticeUntil=Date.now()+5000};
 const api=(path,body)=>fetch('/v1'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body&&{'Content-Type':'application/json','Idempotency-Key':body.k})},body:body&&JSON.stringify(body.b)});
 const send=async m=>{const b={amount:100*(1+Math.floor(Math.random()*5000)),currency:'INR',payment_method:m||'pm_card'},k=crypto.randomUUID?.()||Date.now()+'-'+Math.random();
-  await Promise.all([api('/payments',{k,b}),api('/payments',{k,b})]);tick()};            // sent twice on purpose, like a double click
-$('one').onclick=()=>send();$('decline').onclick=()=>send('pm_declined');$('many').onclick=()=>{for(let i=0;i<25;i++)send()};
-const build=s=>{built=true;$('faults').innerHTML=[...s.providers.map(p=>[p.name,p.mode,WHAT,'Provider '+p.name]),['shop',s.shop,SHOP,'Merchant webhooks']].map(([n,m,o,l])=>
-  `<label>${esc(l)}<select id="sel-${esc(n)}" data-t="${esc(n)}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${v===m?'selected':''}>${t}</option>`).join('')}</select><small id="br-${esc(n)}"></small></label>`).join('');
-  $('faults').onchange=e=>fetch(`/demo/control/${e.target.dataset.t}/${e.target.value}`,{method:'PUT'})};
-const timeline=async()=>{if(!picked)return;const d=(await(await api(`/payments/${picked}/events`)).json()).data||[];
-  $('log').innerHTML=d.map(e=>{const x=e.data,t=new Date(e.created_at).toLocaleTimeString([],{hour12:false})+'.'+e.created_at.slice(20,23);
-    const bits=[x.provider,x.send>1&&'send '+x.send,x.error,x.failure_code,x.amount&&'amount '+x.amount].filter(Boolean).join(', ');
-    return `<li class="${/unknown|failed|declined|review/.test(e.type)?'bad':''}">${esc(e.type.replace(/[._]/g,' '))}<small>${t}${bits?', '+esc(bits):''}</small></li>`}).join('')};
-const tick=async()=>{try{const s=await(await fetch('/demo/state')).json();key=s.api_key;if(!built)build(s);
-  for(const p of s.providers)$('br-'+p.name).textContent=p.open?'Circuit open, new payments avoid it':'';
-  const c=s.counts,live=(c.created||0)+(c.processing||0);
-  $('nums').innerHTML=[[c.succeeded||0,'succeeded'],[live,'in progress'],[c.failed||0,'failed'],[c.requires_review||0,'need review'],[s.retries,'retries'],[s.webhooks.delivered||0,'webhooks delivered'],[s.audit.charged_twice,'charged twice']].map(([n,l])=>`<div><b>${esc(n)}</b><span>${l}</span></div>`).join('');
-  $('status').textContent=s.audit.ledger_sum===0?'Ledger balances. Every payment here is sent twice, with one idempotency key.':'Ledger is out by '+s.audit.ledger_sum;
-  if(s.payments.length){const f=document.activeElement?.dataset?.id;$('list').innerHTML=s.payments.map(p=>`<button class="row" data-id="${esc(p.id)}" aria-pressed="${p.id===picked}"><span>₹${(p.amount/100).toLocaleString('en-IN')}</span><span class="${/failed|review/.test(p.status)?'bad':''}">${esc(p.status.replace(/_/g,' '))}</span><span class="dots">${p.attempts.map(a=>`<span><i class="${esc(a.status)}"></i>${esc(a.provider)}${a.sends>1?' ×'+a.sends:''}</span>`).join('')}</span></button>`).join('');
-    if(f)document.querySelector(`[data-id="${f}"]`)?.focus({preventScroll:true})}
-  await timeline()}catch(e){$('status').textContent='Cannot reach the API. Retrying.'}};
-$('list').onclick=e=>{const b=e.target.closest('.row');if(b){picked=b.dataset.id;tick()}};
+  try{const [r]=await Promise.all([api('/payments',{k,b}),api('/payments',{k,b})]);             // sent twice on purpose, like a double click
+    if(!r.ok)say('Payment not created. '+((await r.json()).error?.message||'Try again.'))}catch{say('Payment not created. Check your connection and try again.')}};
+$('one').onclick=()=>send().then(tick);$('decline').onclick=()=>send('pm_declined').then(tick);$('many').onclick=()=>Promise.all(Array.from({length:25},()=>send())).then(tick);
+const build=s=>{built=true;
+  $('test').innerHTML='<span>Test mode</span>'+[...s.providers.filter(p=>p.mode).map(p=>[p.name,p.mode,MODES,cap(p.name)]),['shop',s.shop,SHOP,'Webhook endpoint']].map(([n,m,o,l])=>
+    `<label>${esc(l)}<select id="sel-${esc(n)}" data-t="${esc(n)}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${v===m?'selected':''}>${t}</option>`).join('')}</select></label>`).join('');
+  $('test').onchange=async e=>{const t=e.target;t.busy=true;try{await fetch(`/demo/control/${t.dataset.t}/${t.value}`,{method:'PUT'})}catch{say('Could not change that. Try again.')}t.busy=false;tick()}};
+const sync=(n,m)=>{const e=$('sel-'+n);if(e&&!e.busy&&e!==document.activeElement&&e.value!==m)e.value=m};
+const detail=async()=>{const id=picked;$('detail').hidden=!id;if(!id)return;
+  const [a,b]=await Promise.all([api('/payments/'+id),api(`/payments/${id}/events`)]);if(!a.ok||!b.ok||id!==picked)return;const p=await a.json(),d=(await b.json()).data;
+  put('sum',[['Amount',esc(money(p.amount,p.currency))],['Status',status(p.status)],['Provider',esc(p.provider?cap(p.provider):'Not charged yet')],['Created',esc(day(p.created_at))],['ID',`<code>${esc(p.id)}</code>`]].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join(''));
+  put('log',d.map(e=>{const x=e.data,[t,tone]=EVENTS[e.type]||[words(e.type)];
+    const more=[x.send>1&&'Request '+x.send,x.error,x.failure_code,x.note,x.amount&&money(x.amount,p.currency)].filter(Boolean).join(', ');
+    return `<tr><td>${clock(e.created_at)}.${esc(e.created_at.slice(20,23))}</td><td><span class="${tone||''}">${esc(t.replace('@',cap(x.provider||'provider')))}</span>${more?`<small>${esc(more)}</small>`:''}</td></tr>`}).join(''))};
+const tick=async()=>{try{const want=tab,r=await fetch('/demo/state'+(want?'?status='+want:''));if(!r.ok)throw 0;const s=await r.json();if(want!==tab)return;key=s.api_key;rows=s.payments;if(!built)build(s);
+  for(const p of s.providers)sync(p.name,p.mode);sync('shop',s.shop);
+  const c=s.counts,n={succeeded:c.succeeded||0,processing:(c.created||0)+(c.processing||0),requires_review:c.requires_review||0,failed:c.failed||0},off=s.audit.ledger_sum,twice=s.audit.charged_twice,avoid=s.providers.filter(p=>p.open).map(p=>cap(p.name));
+  put('sums',[['Settled',money(Object.values(s.volume).reduce((a,b)=>a+b,0))],['Ledger difference',money(off),off],['Charged twice',twice,twice],['Retries',s.retries],['Webhooks delivered',s.webhooks.delivered||0],['Providers paused',avoid.join(', ')||'None']]
+    .map(([k,v,bad])=>`<div><dt>${k}</dt><dd class="${bad?'bad':''}">${esc(v)}</dd></div>`).join(''));
+  const t=document.activeElement?.dataset?.tab;put('tabs',TABS.map(([v,l])=>`<button data-tab="${v}" aria-pressed="${v===tab}">${l}${v?' '+n[v]:''}</button>`).join(''));if(t!==undefined&&document.activeElement?.dataset?.tab!==t)document.querySelector(`[data-tab="${t}"]`)?.focus();
+  $('status').textContent=Date.now()<noticeUntil?notice:'';
+  const f=document.activeElement?.dataset?.id;put('list',rows.map(p=>`<tr data-id="${esc(p.id)}" aria-selected="${p.id===picked}"><td class="num">${esc(money(p.amount,p.currency))}</td><td>${status(p.status)}</td><td>${esc([...new Set(p.attempts.map(a=>cap(a.provider)))].join(', then '))}</td><td class="num wide sends">${p.attempts.reduce((a,b)=>a+b.sends,0)}</td><td class="wide late"><button class="text" data-id="${esc(p.id)}"><code>${esc(p.id)}</code></button></td><td class="wide late">${esc(day(p.created_at))}</td></tr>`).join(''));
+  if(f&&document.activeElement?.dataset?.id!==f)document.querySelector(`button[data-id="${f}"]`)?.focus({preventScroll:true});
+  put('foot',rows.length===40?'Showing the latest 40.':rows.length?'':tab?'No payments with this status.':'No payments yet.');
+  await detail()}catch(e){$('status').textContent='Cannot reach the API. Retrying.'}};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;tick()}};
+$('list').onclick=e=>{const b=e.target.closest('tr');if(b){picked=b.dataset.id;tick()}};
+const close=()=>{picked=null;tick()};$('close').onclick=close;addEventListener('keydown',e=>{if(e.key==='Escape'&&picked)close()});
 const run=async()=>{await tick();setTimeout(run,900)};run();
 }
 </script></body></html>

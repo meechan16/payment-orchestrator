@@ -24,7 +24,7 @@ Python, FastAPI, PostgreSQL, Redis, Docker, with Stripe in test mode. The other 
 docker compose up --build
 ```
 
-Open http://localhost:8000. Press **Send 25**, then set provider atlas to "Takes the money, loses the reply" and send more. Click a payment to see every step it took. API docs are at http://localhost:8000/docs.
+Open http://localhost:8000. Press **Create 25**, then set provider atlas to "Takes the money, loses the reply" and send more. Click a payment to see every step it took. API docs are at http://localhost:8000/docs.
 
 ```bash
 curl -X POST localhost:8000/v1/payments \
@@ -191,7 +191,7 @@ API keys are 256 random bits, shown once, stored only as a SHA-256 hash, and a m
 
 ![The review screen](docs/img/review.png)
 
-`/admin` in a browser is the review screen for payments stuck in `requires_review`. An operator checks the provider's own dashboard, then marks the payment as succeeded or failed with a note. That closes the open attempt so workers stop asking, posts the ledger entries and sends the merchant's webhook exactly as a provider's answer would, and records the note in the payment's events. "Ask the provider again now" skips the remaining backoff.
+`/admin` in a browser is the review screen for payments stuck in `requires_review`. An operator checks the provider's own dashboard, then marks the payment as succeeded or failed with a note. That closes the open attempt so workers stop asking, posts the ledger entries and sends the merchant's webhook exactly as a provider's answer would, and records the note in the payment's events. "Ask provider again" skips the remaining backoff.
 
 ## Security
 

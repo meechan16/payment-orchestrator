@@ -1,0 +1,24 @@
+/* Shared by the payments page and the review page. Blue is for things you can click; red and amber are for payments that need attention. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#15181c);--sub:light-dark(#f6f7f9,#1c2025);--ink:light-dark(#1b2129,#e4e7eb);--soft:light-dark(#5c6773,#9aa4af);
+  --line:light-dark(#dfe3e8,#30363d);--field:light-dark(#8d97a3,#626c77);--link:light-dark(#1d4f91,#86b4ee);--bad:light-dark(#b42318,#f0897f);--wait:light-dark(#8a5300,#e0b060)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p,dl,dd{margin:0}h1{font-size:20px;line-height:28px;font-weight:600}h2{font-size:14px;font-weight:600}
+code{font:12px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:24px}
+.top{border-bottom:1px solid var(--line)}.top .wrap{display:flex;align-items:center;gap:24px;height:48px}
+.top strong{font-weight:600}.top nav{display:flex;gap:20px;height:100%}
+.top a{display:flex;align-items:center;color:var(--soft);text-decoration:none;border-bottom:2px solid transparent;padding-top:2px}
+.top a:hover{color:var(--ink)}.top a[aria-current]{color:var(--ink);border-color:var(--link)}
+.head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding-block:24px 16px}
+.head div{display:flex;flex-wrap:wrap;gap:8px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--field);border-radius:4px;height:32px;padding:0 12px}
+button{cursor:pointer}button:hover{background:var(--sub)}select{padding:0 6px}
+button.go{background:light-dark(#1d4f91,#2d66ad);border-color:transparent;color:#fff}button.go:hover{background:light-dark(#173f75,#3873bd)}
+button.text{border:0;background:none;padding:0;height:auto;color:var(--link);text-align:left}button.text:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:400;color:var(--soft);font-size:13px}th:last-child,td:last-child{padding-right:0}.num{text-align:right}
+.bad{color:var(--bad)}.wait{color:var(--wait)}.soft{color:var(--soft)}
+@media(max-width:700px){.wrap{padding-inline:16px}button,input,select{height:40px}input,select{font-size:16px}button.text{height:auto}}
