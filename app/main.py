@@ -143,8 +143,8 @@ async def harden(request: Request, call_next):
     response.headers.update(SECURITY_HEADERS)
     if request.url.path.startswith(("/v1/", "/admin")):
         response.headers["Cache-Control"] = "no-store"
-    elif request.url.path.startswith("/assets/"):  # fonts never change; the stylesheet must match the page it came with
-        response.headers["Cache-Control"] = "max-age=31536000" if request.url.path.endswith(".woff2") else "no-cache"
+    elif request.url.path.startswith("/assets/"):  # the stylesheet must match the page it came with
+        response.headers["Cache-Control"] = "no-cache"
     if config.APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response

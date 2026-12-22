@@ -1,159 +1,85 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Concord payments</title>
+<title>Payments, Concord</title>
 <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/concord.css">
 <style>
-.lead{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:end;margin-top:clamp(16px,3vw,36px)}
-#volume{display:block;font-size:clamp(46px,8.6vw,116px);font-weight:620;font-stretch:125%;letter-spacing:-.025em;line-height:1;margin-left:-.02em}
-#status{margin-top:14px;color:var(--soft);font-size:17px}#status.bad{color:var(--bad)}
-.actions{display:flex;flex-wrap:wrap;gap:8px}
-/* The flow. Ribbons are money: they bleed in from the edge of the page, pass through a provider and stop at the ledger.
-   Their width is each provider's share of recent payments. The thin line after the ledger is webhooks, which carry no money. */
-#flow{position:relative;overflow:hidden;margin-top:12px;padding-block:28px 44px}
-#flow svg{position:absolute;inset:0;width:100%;height:100%}#flow path{fill:none;transition:stroke-width .9s cubic-bezier(.2,.8,.2,1),d .9s cubic-bezier(.2,.8,.2,1),opacity .4s}
-#flow .now path{transition:none}.rib.idle{opacity:.22}.rib.open{stroke-dasharray:2 9;stroke-linecap:round}
-.cut{stroke:var(--page);stroke-dasharray:4 20;opacity:0}.cut.on{opacity:1}
-#hook{stroke:var(--field);stroke-width:2.5;stroke-dasharray:1 8;stroke-linecap:round}#hook.bad{stroke:var(--amber)}
-.map{position:relative;z-index:2;display:grid;grid-template-columns:minmax(150px,1fr) 300px minmax(120px,.8fr) 184px 56px 240px;align-items:center;pointer-events:none}.map>*{pointer-events:auto}
-.live{align-self:start;color:var(--soft)}.live b{display:block;color:var(--ink);font-size:34px;font-weight:620}
-#providers{display:grid;gap:40px}
-.node{background:var(--node);border-radius:20px;padding:16px 18px;box-shadow:0 1px 2px rgb(11 20 55/.1),0 18px 40px -12px rgb(11 20 55/.32)}
-.node .name{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:680;font-size:17px;font-stretch:112%;letter-spacing:-.02em}
-.node .name span{font-weight:500;font-size:15px;font-stretch:100%;letter-spacing:0;white-space:nowrap}
-.node select{width:100%;min-height:42px;margin-top:10px;padding:0 10px;border-radius:10px;border:0;background:var(--haze);font-weight:550}
-.node.wait select{box-shadow:inset 0 0 0 2px var(--amber)}.node small{display:block;color:var(--soft);font-size:13px;margin-top:8px}.node small.open{color:var(--bad)}
-.led{grid-column:4;align-self:center;min-height:188px;display:flex;flex-direction:column;justify-content:center;background:var(--solid);color:var(--onsolid);border-radius:20px;padding:18px}
-.led b{font-size:23px;font-weight:650}.led.bad{background:var(--bad)}.led span{opacity:.8;font-size:14px;margin-top:6px}#shop{grid-column:6}
-.tok{position:absolute;z-index:1;left:0;top:0;offset-rotate:0deg;offset-anchor:50% 50%;padding:3px 11px;border-radius:99px;background:#fff;color:#0b1437;font-size:13px;font-weight:650;white-space:nowrap;pointer-events:none;box-shadow:0 1px 5px rgb(11 20 55/.28)}
-.cols{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(340px,1fr);gap:clamp(24px,4vw,56px);align-items:start;padding-bottom:72px}
-.cols header{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:baseline}
-.tally{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--soft);font-size:14px}.tally b{color:var(--ink);font-weight:680}.tally .bad b{color:var(--bad)}.tally .wait b{color:var(--wait)}
-.heads,.row{display:grid;grid-template-columns:92px 142px minmax(0,1fr) 76px;gap:24px;align-items:center;padding:0 14px;margin-inline:-14px}
-.heads{color:var(--soft);font-size:13px;padding-block:18px 8px}.heads :first-child,.row :first-child,.heads :last-child,.row :last-child{text-align:right}
-.row{width:calc(100% + 28px);min-height:52px;background:none;border-radius:14px;text-align:left;font-weight:420}
-.row:hover{background:var(--haze)}.row[aria-pressed=true]{background:var(--haze);box-shadow:inset 0 0 0 2px var(--ink)}
-.amt,.when,#log time,#log small{font-feature-settings:"tnum"}   /* columns only: this font slashes its tabular zeros */
-.amt{font-weight:680;font-size:16px}.when{color:var(--soft);font-size:14px}
-.route{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}.route span{display:inline-flex;align-items:center;gap:7px}
-.route i{width:18px;height:8px;border-radius:4px;border:2px solid var(--c)}.route i.succeeded{background:var(--c)}
-.route i.declined,.route i.failed{border-color:var(--bad);background:linear-gradient(90deg,transparent 40%,var(--bad) 40% 60%,transparent 60%)}
-.none{padding:28px 0;color:var(--soft)}
-#detail{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;background:var(--haze);border-radius:28px;padding:26px}#close{display:none;background:var(--node)}
-#sum{margin-top:14px}#sum b{display:block;font-size:46px;font-weight:620;letter-spacing:-.02em}#sum .state{margin-top:12px}#sum code{display:block;color:var(--soft);margin-top:10px}
-#log{margin-top:24px}
-#log li{position:relative;padding:0 0 18px 26px;font-weight:580}#log li:last-child{padding-bottom:0}
-#log li::before{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border-radius:50%;background:var(--c,var(--field))}
-#log li:not(:last-child)::after{content:"";position:absolute;left:5px;top:21px;bottom:-1px;width:2px;background:var(--line)}
-#log li.ok::before{background:var(--ok)}#log li.wait::before{background:none;border:3px solid var(--amber)}#log li.bad::before{background:var(--bad);border-radius:2px;transform:rotate(45deg) scale(.8)}
-#log small{display:block;color:var(--soft);font-size:13px;font-weight:420;overflow-wrap:anywhere}#log time{float:right;color:var(--soft);font-weight:420;font-size:13px;line-height:22px;padding-left:12px}
-@media(max-width:1099px){
-  .map{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.map>*{grid-column:1/-1!important}.live{height:104px}
-  #providers{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}#ribbons{mask-image:linear-gradient(transparent,#000 90px)}.led{margin-top:84px;min-height:0;text-align:center}#shop{margin-top:36px}
-}
-@media(max-width:960px){
-  .cols{grid-template-columns:minmax(0,1fr)}
-  #detail{position:fixed;inset:auto 0 0;max-height:74dvh;border-radius:28px 28px 0 0;padding-top:0;box-shadow:0 -16px 60px rgb(4 9 30/.4);z-index:5}#detail:not(.on){display:none}
-  #detail>header{position:sticky;top:0;padding-top:20px;padding-bottom:8px;background:var(--haze);z-index:1;align-items:center}#close{display:block}
-}
-@media(max-width:560px){.heads,.row{grid-template-columns:66px 118px minmax(0,1fr);gap:14px}.when,.heads :last-child{display:none}.row{font-size:14px}.actions .go{flex:1 0 100%}.actions button{flex:1 1 auto}
-  .node{padding:14px 12px}.node .name{flex-direction:column;gap:0}.node select{padding:0 4px;font-size:14px}}
+.test{background:var(--sub);border-bottom:1px solid var(--line)}.test .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-block:10px}
+.test label{display:flex;align-items:center;gap:8px}.test select{width:236px}
+.sums{display:flex;flex-wrap:wrap;gap:12px 40px;padding-bottom:20px}.sums dt{color:var(--soft);font-size:13px}.sums dd{font-size:16px;line-height:24px}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0;height:36px;color:var(--soft);white-space:nowrap}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--link)}.tabs button:focus-visible{outline-offset:-2px}
+.cols{display:flex;gap:32px;align-items:flex-start;padding-bottom:48px}.cols>section{flex:1;min-width:0}
+.cols thead th{width:var(--w)}
+#list td,#list code{white-space:nowrap}#list tr{cursor:pointer}#list tr:hover td,#list tr[aria-selected=true] td{background:var(--sub)}
+th.num,td.num{padding-right:32px}#foot{padding-top:12px;color:var(--soft);font-size:13px}
+#detail{flex:0 0 360px;position:sticky;top:0;max-height:100vh;overflow:auto;border-left:1px solid var(--line);padding:0 0 24px 24px}
+#detail header{display:flex;justify-content:space-between;align-items:center;height:36px}
+#sum{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 12px;padding:8px 0 20px}#sum dt{color:var(--soft)}
+#log td:first-child{white-space:nowrap;color:var(--soft);width:100px}#log small{display:block;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+@media(max-width:1239px){.cols:has(#detail:not([hidden])) .late{display:none}}
+@media(max-width:1000px){#detail{position:fixed;inset:0;max-height:none;background:var(--bg);border:0;padding:8px 24px 24px;z-index:1}}
+@media(max-width:700px){.test label{width:100%;justify-content:space-between}.test select{width:auto;flex:0 1 230px}.wide{display:none}.cols thead th{width:auto}#detail{padding-inline:16px}th.num,td.num{padding-right:16px}.head div button{flex:1 0 auto}}
 </style></head><body>
-<div class="wrap">
-<header class="top"><a class="brand" href="/"><img src="/assets/mark.svg" alt="">Concord</a><nav aria-label="Main"><a href="/" aria-current="page">Payments</a><a href="/admin">Review</a></nav></header>
-<div class="lead"><div><h1><span id="volume">₹0</span></h1><p id="status" role="status">Connecting</p></div>
-<div class="actions"><button class="go" id="one">Send a payment</button><button id="many">Send 25</button><button id="decline">Send a declined card</button></div></div>
-</div>
-<div id="flow"><svg id="ribbons" aria-hidden="true"></svg><div class="wrap map">
-  <div class="live">In progress<b class="wide" id="live">0</b></div>
-  <div id="providers"></div>
-  <div class="led" id="led"><b class="wide" id="ledger">Ledger balances</b><span id="twice"></span></div>
-  <div class="node" id="shop"></div>
-</div></div>
-<main class="wrap cols">
-<section><header><h2>Latest payments</h2><div class="tally" id="tally"></div></header>
-<div class="heads"><span>Amount</span><span>Status</span><span>Route</span><span>Time</span></div>
-<div id="list"><p class="none">No payments yet. Send one and watch it cross the page.</p></div></section>
-<section id="detail" aria-label="Payment timeline"><header><h2>Timeline</h2><button id="close">Close</button></header><div id="sum"><p>Pick a payment to see every step it took.</p></div><ol id="log"></ol></section>
-</main><script>
+<header class="top"><div class="wrap"><strong>Concord</strong><nav aria-label="Main"><a href="/" aria-current="page">Payments</a><a href="/admin">Review</a></nav></div></header>
+<div class="test"><div class="wrap" id="test"><span>Test mode</span></div></div>
+<main class="wrap">
+<div class="head"><h1>Payments</h1><div><button id="decline">Create declined payment</button><button id="many">Create 25</button><button class="go" id="one">Create payment</button></div></div>
+<p id="status" class="bad" role="status"></p>
+<dl class="sums" id="sums"></dl>
+<div class="cols">
+<section><div class="tabs" id="tabs"></div>
+<table><thead><tr><th class="num" style="--w:116px">Amount</th><th style="--w:128px">Status</th><th style="--w:120px">Provider</th><th class="num wide" style="--w:96px">Requests</th><th class="wide late">Payment ID</th><th class="wide late">Created</th></tr></thead><tbody id="list"></tbody></table>
+<p id="foot">Loading</p></section>
+<aside id="detail" aria-label="Payment details" hidden><header><h2>Payment details</h2><button class="text" id="close">Close</button></header><dl id="sum"></dl><h2>Events</h2><table><tbody id="log"></tbody></table></aside>
+</div></main><script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-const WHAT={healthy:'Working normally',down:'Refuses every request',hang:'Never answers',lost:'Takes the money, loses the reply',flaky:'Random mix of failures'};
-const SHOP={healthy:'Receiving webhooks',down:'Returns an error every time',flaky:'Fails at random'};
-const TONE={succeeded:'ok',refunded:'',partially_refunded:'',processing:'wait',failed:'bad',requires_review:'wait'};
+const MODES={healthy:'Working normally',down:'Refuses every request',hang:'Never answers',lost:'Takes the money, loses the reply',flaky:'Random mix of failures'};
+const SHOP={healthy:'Accepts every event',down:'Returns an error every time',flaky:'Fails at random'};
+const TABS=[['','All'],['succeeded','Succeeded'],['processing','Processing'],['requires_review','Needs review'],['failed','Failed']];
+const STATUS={requires_review:['Needs review','wait'],failed:['Failed','bad']};
+const EVENTS={'payment.created':['Created'],'payment.processing':['Processing'],'payment.succeeded':['Succeeded'],'payment.failed':['Failed','bad'],'payment.requires_review':['Sent to review','wait'],
+  'attempt.started':['Sent to @'],'attempt.succeeded':['Charged by @'],'attempt.declined':['Declined by @','bad'],'attempt.failed':['Not processed by @','bad'],'attempt.unknown':['No confirmation from @','wait'],
+  'attempt.resolved_by_hand':['Settled by hand'],'refund.failed':['Refund failed','bad']};
 const SIGN={INR:'₹',USD:'$',EUR:'€',GBP:'£'};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),words=s=>cap(s.replace(/[._]/g,' '));
-const money=(n,c='INR')=>(SIGN[c]||c+' ')+(n/100).toLocaleString(c==='INR'?'en-IN':'en',n%100?{minimumFractionDigits:2}:{});
-const clock=t=>new Date(t).toLocaleTimeString([],{hour12:false}),pill=s=>`<span class="state ${TONE[s]||''}">${esc(words(s))}</span>`;
+const money=(n,c='INR')=>(SIGN[c]||c+' ')+(n/100).toLocaleString(c==='INR'?'en-IN':'en',{minimumFractionDigits:2});
+const clock=t=>new Date(t).toLocaleTimeString([],{hour12:false}),day=t=>new Date(t).toLocaleDateString([],{day:'numeric',month:'short'})+', '+clock(t);
+const status=s=>{const [t,c]=STATUS[s]||[words(s)];return `<span class="${c||''}">${esc(t)}</span>`};
 const put=(id,html)=>{const e=$(id);if(e.last!==html){e.last=html;e.innerHTML=html}};      // leaves the DOM alone when nothing changed
-const wide=matchMedia('(min-width:961px)'),still=matchMedia('(prefers-reduced-motion:reduce)');
-const hue=n=>`--c:var(--p${Math.max(0,names.indexOf(n))%4})`;
-let names=[],latest=null,key='',picked=null,built=false,rows=[],notice='',noticeUntil=0;
+let key='',tab='',picked=null,built=false,rows=[],notice='',noticeUntil=0;
 const say=t=>{notice=t;noticeUntil=Date.now()+5000};
 const api=(path,body)=>fetch('/v1'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body&&{'Content-Type':'application/json','Idempotency-Key':body.k})},body:body&&JSON.stringify(body.b)});
 const send=async m=>{const b={amount:100*(1+Math.floor(Math.random()*5000)),currency:'INR',payment_method:m||'pm_card'},k=crypto.randomUUID?.()||Date.now()+'-'+Math.random();
-  try{const [r]=await Promise.all([api('/payments',{k,b}),api('/payments',{k,b})]),d=await r.json();             // sent twice on purpose, like a double click
-    if(!r.ok)say('Payment not sent. '+(d.error?.message||'Try again.'));return d.id}catch{say('Payment not sent. Check your connection and try again.')}};
-const single=async m=>{const id=await send(m);if(id&&wide.matches)picked=id;tick()};
-$('one').onclick=()=>single();$('decline').onclick=()=>single('pm_declined');$('many').onclick=async()=>{await Promise.all(Array.from({length:25},()=>send()));tick()};
-const pick=(n,m,o,l)=>`<select id="sel-${esc(n)}" data-t="${esc(n)}" aria-label="${esc(l)}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${v===m?'selected':''}>${t}</option>`).join('')}</select>`;
-const build=s=>{built=true;names=s.providers.map(p=>p.name);
-  $('ribbons').innerHTML=names.map((n,i)=>`<path class="rib" id="in-${i}" stroke="var(--p${i%4})"/><path class="rib" id="out-${i}" stroke="var(--p${i%4})"/><path class="cut" id="cutin-${i}"/><path class="cut" id="cutout-${i}"/>`).join('')+'<path id="hook"/>';
-  $('providers').innerHTML=s.providers.map(p=>`<div class="node" id="node-${esc(p.name)}"><div class="name">${esc(cap(p.name))}<span id="took-${esc(p.name)}"></span></div>${p.mode?pick(p.name,p.mode,WHAT,'How '+p.name+' behaves'):''}<small id="br-${esc(p.name)}"></small></div>`).join('');
-  $('shop').innerHTML=`<div class="name">Webhooks<span id="told"></span></div>${pick('shop',s.shop,SHOP,'How the merchant responds')}<small id="owed"></small>`;
-  document.querySelector('.map').onchange=async e=>{const t=e.target;t.busy=true;try{await fetch(`/demo/control/${t.dataset.t}/${t.value}`,{method:'PUT'})}catch{say('Could not change that. Try again.')}t.busy=false;tick()}};
-const sync=(n,m)=>{const e=$('sel-'+n);if(e&&!e.busy&&e!==document.activeElement&&e.value!==m)e.value=m;$(n==='shop'?'shop':'node-'+n).classList.toggle('wait',!!m&&m!=='healthy')};
-// Measures where the nodes ended up and lays the ribbons between them: left to right on wide screens, top to bottom on narrow ones.
-const lay=(id,d,w)=>{const e=$(id);e.setAttribute('d',d);e.style.d=`path("${d}")`;if(w!==undefined)e.style.strokeWidth=w+'px'};
-const drawFlow=s=>{const f=$('flow').getBoundingClientRect(),across=innerWidth>=1100,full=across?132:96;
-  const box=e=>{const r=e.getBoundingClientRect();return across?{a:r.left-f.left,b:r.right-f.left,m:(r.top+r.bottom)/2-f.top}:{a:r.top-f.top,b:r.bottom-f.top,m:(r.left+r.right)/2-f.left}};
-  const pt=(x,y)=>(across?[x,y]:[y,x]).map(v=>v.toFixed(1)).join(' ');
-  const bend=(x0,y0,x1,y1,lead)=>`M${pt(x0,y0)}L${pt(x0+lead,y0)}C${pt((x0+lead+x1)/2,y0)} ${pt((x0+lead+x1)/2,y1)} ${pt(x1,y1)}`;
-  const n=s.providers.length,seen={};let all=0;for(const p of s.payments){const a=p.attempts.at(-1);if(a){seen[a.provider]=(seen[a.provider]||0)+1;all++}}
-  const led=box($('led')),shop=box($('shop')),width=s.providers.map(p=>all?Math.max(8,full*(seen[p.name]||0)/all):full/n),sum=width.reduce((x,y)=>x+y,0);
-  let at=led.m-sum/2;
-  s.providers.forEach((p,i)=>{const o=box($('node-'+p.name)),y=at+width[i]/2,w=p.open?4:width[i];at+=width[i];
-    const lead=across?Math.max(0,o.a*.3):0,din=bend(0,y,o.a+20,o.m,lead),dout=bend(o.b-20,o.m,led.a+20,y,0),bad=!!p.mode&&p.mode!=='healthy'&&!p.open;
-    for(const [k,d] of [['in',din],['out',dout]]){lay(`${k}-${i}`,d,w);$(`${k}-${i}`).setAttribute('class','rib'+(all?'':' idle')+(p.open?' open':''));lay(`cut${k}-${i}`,d,w+2);$(`cut${k}-${i}`).setAttribute('class','cut'+(bad?' on':''))}});
-  lay('hook',`M${pt(led.b,led.m)}L${pt(shop.a,shop.m)}`);$('hook').setAttribute('class',s.shop==='healthy'?'':'bad')};
-// Payments that are new since the last look ride the ribbons: in to the provider, and on to the ledger once it takes the money.
-let known=null,riding=0;
-const ride=(path,label,wait)=>new Promise(done=>{const d=$(path)?.getAttribute('d');if(!d)return done();const e=document.createElement('div');e.className='tok';e.textContent=label;e.style.offsetPath=`path("${d}")`;e.style.opacity=0;$('flow').append(e);riding++;
-  const go=e.animate([{offsetDistance:'0%',opacity:1},{offsetDistance:'100%',opacity:1}],{duration:900,delay:wait,easing:'cubic-bezier(.45,.05,.35,1)'});
-  go.onfinish=go.oncancel=()=>{e.remove();riding--;done()}});
-const moveMoney=list=>{const first=!known;known??=new Map();let queue=0;
-  for(const p of [...list].reverse()){const last=p.attempts.at(-1);if(!last)continue;const i=names.indexOf(last.provider),paid=p.status==='succeeded',was=known.get(p.id);
-    if(was?.paid||was&&!paid&&was.i===i)continue;
-    const trip={i,paid};known.set(p.id,trip);
-    if(first||i<0||still.matches||document.hidden||riding>=12)continue;
-    const label=money(p.amount,p.currency),wait=queue++*110;
-    trip.done=was?.i===i?was.done||Promise.resolve():ride('in-'+i,label,wait);
-    if(paid)trip.done.then(()=>ride('out-'+i,label,0))}
-  if(known.size>400)known=new Map([...known].slice(-200))};
-const STEP={'payment.created':['Payment created',''],'payment.processing':['Processing',''],'payment.succeeded':['Payment succeeded','ok'],'payment.failed':['Payment failed','bad'],
-  'payment.requires_review':['Waiting for a person to review','wait'],'attempt.started':['Sent to @',''],'attempt.succeeded':['@ took the payment','ok'],'attempt.declined':['@ declined the card','bad'],
-  'attempt.failed':['@ did not process it','bad'],'attempt.unknown':['No clear answer from @','wait'],'attempt.resolved_by_hand':['Settled by a person',''],'refund.failed':['Refund failed','bad']};
-const timeline=async()=>{const p=rows.find(r=>r.id===picked),id=picked;$('detail').classList.toggle('on',!!id);
-  if(!id){put('sum','<p>Pick a payment to see every step it took.</p>');put('log','');return}
-  const r=await api(`/payments/${id}/events`);if(!r.ok||id!==picked)return;const d=(await r.json()).data||[];
-  if(p)put('sum',`<b class="wide">${esc(money(p.amount,p.currency))}</b>${pill(p.status)}<code>${esc(p.id)}</code>`);
-  put('log',d.map((e,i)=>{const x=e.data,gap=(new Date(e.created_at)-new Date(d[0].created_at))/1000,[t,tone]=STEP[e.type]||[words(e.type),''];
-    const bits=[clock(e.created_at)+'.'+e.created_at.slice(20,23),x.send>1&&'send '+x.send,x.error,x.failure_code,x.note,x.amount&&money(x.amount,p?.currency)].filter(Boolean).join(', ');
-    return `<li class="${tone}" style="${x.provider&&!tone?hue(x.provider):''}">${i?`<time>+${gap.toFixed(gap<10?2:1)} s</time>`:''}${esc(t.replace('@',cap(x.provider||'the provider')))}<small>${esc(bits)}</small></li>`}).join(''))};
-const tick=async()=>{try{const r=await fetch('/demo/state');if(!r.ok)throw 0;const s=await r.json();key=s.api_key;rows=s.payments;if(!built)build(s);
-  const c=s.counts,live=(c.created||0)+(c.processing||0),bal=s.audit.ledger_sum===0,twice=s.audit.charged_twice;
-  for(const p of s.providers){sync(p.name,p.mode);put('took-'+p.name,esc(money(s.volume[p.name]||0)));put('br-'+p.name,p.open?'Circuit open, new payments avoid it':'Taking new payments');$('br-'+p.name).classList.toggle('open',p.open)}
-  sync('shop',s.shop);put('told',(s.webhooks.delivered||0)+' delivered');put('owed',s.webhooks.pending?esc(s.webhooks.pending)+' waiting to be delivered':s.webhooks.dead?esc(s.webhooks.dead)+' given up on':'Nothing waiting');
-  latest=s;drawFlow(s);moveMoney(rows);
-  put('volume',esc(money(Object.values(s.volume).reduce((a,b)=>a+b,0))));put('live',live);
-  put('ledger',bal?'Ledger balances':'Ledger is out by '+esc(s.audit.ledger_sum));$('led').classList.toggle('bad',!bal||!!twice);put('twice',esc(twice)+' charged twice');
-  put('tally',[[c.succeeded||0,'succeeded',''],[c.failed||0,'failed',c.failed?'bad':''],[c.requires_review||0,'to review',c.requires_review?'wait':''],[s.retries,'retries','']].map(([n,l,t])=>`<span class="${t}"><b>${esc(n)}</b> ${l}</span>`).join(''));
-  put('status',esc(Date.now()<noticeUntil?notice:twice?`settled. ${twice} charged twice, which should never happen.`:'settled. Every payment was sent twice, and none was charged twice.'));$('status').className=Date.now()<noticeUntil?'bad':'';
-  if(rows.length){const f=document.activeElement?.dataset?.id;put('list',rows.map(p=>`<button class="row" data-id="${esc(p.id)}" aria-pressed="${p.id===picked}"><span class="amt">${esc(money(p.amount,p.currency))}</span><span>${pill(p.status)}</span><span class="route">${p.attempts.map(a=>`<span title="${esc(cap(a.status))}" style="${hue(a.provider)}"><i class="${esc(a.status)}"></i>${esc(cap(a.provider))}${a.sends>1?' ×'+a.sends:''}</span>`).join('')}</span><span class="when">${esc(clock(p.created_at))}</span></button>`).join(''));
-    if(f&&document.activeElement?.dataset?.id!==f)document.querySelector(`[data-id="${f}"]`)?.focus({preventScroll:true})}
-  await timeline()}catch(e){put('status','Cannot reach the API. Retrying.');$('status').className='bad'}};
-$('list').onclick=e=>{const b=e.target.closest('.row');if(b){picked=b.dataset.id;tick()}};
+  try{const [r]=await Promise.all([api('/payments',{k,b}),api('/payments',{k,b})]);             // sent twice on purpose, like a double click
+    if(!r.ok)say('Payment not created. '+((await r.json()).error?.message||'Try again.'))}catch{say('Payment not created. Check your connection and try again.')}};
+$('one').onclick=()=>send().then(tick);$('decline').onclick=()=>send('pm_declined').then(tick);$('many').onclick=()=>Promise.all(Array.from({length:25},()=>send())).then(tick);
+const build=s=>{built=true;
+  $('test').innerHTML='<span>Test mode</span>'+[...s.providers.filter(p=>p.mode).map(p=>[p.name,p.mode,MODES,cap(p.name)]),['shop',s.shop,SHOP,'Webhook endpoint']].map(([n,m,o,l])=>
+    `<label>${esc(l)}<select id="sel-${esc(n)}" data-t="${esc(n)}">${Object.entries(o).map(([v,t])=>`<option value="${v}" ${v===m?'selected':''}>${t}</option>`).join('')}</select></label>`).join('');
+  $('test').onchange=async e=>{const t=e.target;t.busy=true;try{await fetch(`/demo/control/${t.dataset.t}/${t.value}`,{method:'PUT'})}catch{say('Could not change that. Try again.')}t.busy=false;tick()}};
+const sync=(n,m)=>{const e=$('sel-'+n);if(e&&!e.busy&&e!==document.activeElement&&e.value!==m)e.value=m};
+const detail=async()=>{const id=picked;$('detail').hidden=!id;if(!id)return;
+  const [a,b]=await Promise.all([api('/payments/'+id),api(`/payments/${id}/events`)]);if(!a.ok||!b.ok||id!==picked)return;const p=await a.json(),d=(await b.json()).data;
+  put('sum',[['Amount',esc(money(p.amount,p.currency))],['Status',status(p.status)],['Provider',esc(p.provider?cap(p.provider):'Not charged yet')],['Created',esc(day(p.created_at))],['ID',`<code>${esc(p.id)}</code>`]].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join(''));
+  put('log',d.map(e=>{const x=e.data,[t,tone]=EVENTS[e.type]||[words(e.type)];
+    const more=[x.send>1&&'Request '+x.send,x.error,x.failure_code,x.note,x.amount&&money(x.amount,p.currency)].filter(Boolean).join(', ');
+    return `<tr><td>${clock(e.created_at)}.${esc(e.created_at.slice(20,23))}</td><td><span class="${tone||''}">${esc(t.replace('@',cap(x.provider||'provider')))}</span>${more?`<small>${esc(more)}</small>`:''}</td></tr>`}).join(''))};
+const tick=async()=>{try{const want=tab,r=await fetch('/demo/state'+(want?'?status='+want:''));if(!r.ok)throw 0;const s=await r.json();if(want!==tab)return;key=s.api_key;rows=s.payments;if(!built)build(s);
+  for(const p of s.providers)sync(p.name,p.mode);sync('shop',s.shop);
+  const c=s.counts,n={succeeded:c.succeeded||0,processing:(c.created||0)+(c.processing||0),requires_review:c.requires_review||0,failed:c.failed||0},off=s.audit.ledger_sum,twice=s.audit.charged_twice,avoid=s.providers.filter(p=>p.open).map(p=>cap(p.name));
+  put('sums',[['Settled',money(Object.values(s.volume).reduce((a,b)=>a+b,0))],['Ledger difference',money(off),off],['Charged twice',twice,twice],['Retries',s.retries],['Webhooks delivered',s.webhooks.delivered||0],['Providers paused',avoid.join(', ')||'None']]
+    .map(([k,v,bad])=>`<div><dt>${k}</dt><dd class="${bad?'bad':''}">${esc(v)}</dd></div>`).join(''));
+  const t=document.activeElement?.dataset?.tab;put('tabs',TABS.map(([v,l])=>`<button data-tab="${v}" aria-pressed="${v===tab}">${l}${v?' '+n[v]:''}</button>`).join(''));if(t!==undefined&&document.activeElement?.dataset?.tab!==t)document.querySelector(`[data-tab="${t}"]`)?.focus();
+  $('status').textContent=Date.now()<noticeUntil?notice:'';
+  const f=document.activeElement?.dataset?.id;put('list',rows.map(p=>`<tr data-id="${esc(p.id)}" aria-selected="${p.id===picked}"><td class="num">${esc(money(p.amount,p.currency))}</td><td>${status(p.status)}</td><td>${esc([...new Set(p.attempts.map(a=>cap(a.provider)))].join(', then '))}</td><td class="num wide sends">${p.attempts.reduce((a,b)=>a+b.sends,0)}</td><td class="wide late"><button class="text" data-id="${esc(p.id)}"><code>${esc(p.id)}</code></button></td><td class="wide late">${esc(day(p.created_at))}</td></tr>`).join(''));
+  if(f&&document.activeElement?.dataset?.id!==f)document.querySelector(`button[data-id="${f}"]`)?.focus({preventScroll:true});
+  put('foot',rows.length===40?'Showing the latest 40.':rows.length?'':tab?'No payments with this status.':'No payments yet.');
+  await detail()}catch(e){$('status').textContent='Cannot reach the API. Retrying.'}};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;tick()}};
+$('list').onclick=e=>{const b=e.target.closest('tr');if(b){picked=b.dataset.id;tick()}};
 const close=()=>{picked=null;tick()};$('close').onclick=close;addEventListener('keydown',e=>{if(e.key==='Escape'&&picked)close()});
-addEventListener('resize',()=>{if(!latest)return;const c=$('ribbons').classList;c.add('now');drawFlow(latest);requestAnimationFrame(()=>requestAnimationFrame(()=>c.remove('now')))});document.fonts?.ready.then(()=>latest&&drawFlow(latest));
 const run=async()=>{await tick();setTimeout(run,900)};run();
 }
 </script></body></html>

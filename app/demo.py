@@ -1,6 +1,7 @@
 """Dashboard and fault switches. Loaded only when DEMO_MODE=true; never enable it in production."""
 from collections import Counter
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter
@@ -38,16 +39,18 @@ def dashboard():
 
 
 @router.get("/demo/state")
-def state():
+def state(status: Literal["succeeded", "processing", "requires_review", "failed"] | None = None):
+    wanted = ["created", "processing"] if status == "processing" else [status] if status else None
     with db.tx() as c:
         payments = c.execute("""
             SELECT p.id, p.amount, p.currency, p.status, p.provider, p.failure_code, p.created_at,
                    coalesce(json_agg(json_build_object('provider', a.provider, 'status', a.status, 'sends', a.sends)
                             ORDER BY a.seq) FILTER (WHERE a.id IS NOT NULL), '[]') attempts
-            FROM (SELECT * FROM payments WHERE merchant_id=%s ORDER BY created_at DESC LIMIT 40) p
+            FROM (SELECT * FROM payments WHERE merchant_id=%s AND (%s::text[] IS NULL OR status = ANY(%s))
+                  ORDER BY created_at DESC LIMIT 40) p
             LEFT JOIN attempts a ON a.payment_id=p.id
             GROUP BY p.id, p.amount, p.currency, p.status, p.provider, p.failure_code, p.created_at
-            ORDER BY p.created_at DESC""", (config.DEMO_MERCHANT,)).fetchall()
+            ORDER BY p.created_at DESC""", (config.DEMO_MERCHANT, wanted, wanted)).fetchall()
         counts = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM payments GROUP BY 1")}
         hooks = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) n FROM webhook_deliveries GROUP BY 1")}
         retries = c.execute("SELECT coalesce(sum(sends),0)::bigint - count(DISTINCT payment_id) n FROM attempts").fetchone()["n"]

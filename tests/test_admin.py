@@ -2,6 +2,7 @@
 import re
 import time
 
+import httpx
 import pytest
 
 from app import config, db, merchants, worker
@@ -105,7 +106,7 @@ def test_settle_a_stuck_payment_as_failed_and_recheck(admin, client, pay):
 
 def test_admin_page_is_served(client):
     r = client.get("/admin")
-    assert r.status_code == 200 and "waiting for review" in r.text and r.headers["X-Frame-Options"] == "DENY"
+    assert r.status_code == 200 and "then record the result" in r.text and r.headers["X-Frame-Options"] == "DENY"
 
 
 # ---- webhook URLs --------------------------------------------------------------------------------
@@ -176,7 +177,19 @@ def test_review_screen_loads_only_our_own_assets(client):
     links = re.findall(r'(?:href|src)="(/assets/[^"]+)"', page)
     css = client.get("/assets/concord.css")
     assert "/assets/concord.css" in links and css.headers["cache-control"] == "no-cache"
-    fonts = re.findall(r"url\(([^)]+)\)", css.text)
-    assert fonts
-    for path in [*links, *(f"/assets/{f}" for f in fonts)]:
+    assert "url(" not in css.text and "@import" not in css.text
+    for path in links:
         assert client.get(path).status_code == 200, path
+
+
+def test_demo_state_filters_by_status(client, pay, drain, monkeypatch):
+    from app import demo
+    monkeypatch.setattr(config, "DEMO_MERCHANT", "m1")
+    monkeypatch.setattr(demo, "http", httpx.Client(base_url=config.MOCKS_URL))
+    pay()
+    pay(payment_method="pm_declined")
+    drain()
+    waiting = pay().json()["id"]
+    assert len(demo.state()["payments"]) == 3
+    assert [p["status"] for p in demo.state("failed")["payments"]] == ["failed"]
+    assert [p["id"] for p in demo.state("processing")["payments"]] == [waiting]  # created counts as processing

@@ -19,7 +19,7 @@ const D = require('./durations.json');
   await scene('send25', async () => { await sleep(2500); await page.click('#many'); });
   await scene('lost', async () => { await sleep(1500); await setFault('atlas', 'lost'); await sleep(2000); await page.click('#many'); await sleep(9000); await setFault('atlas', 'healthy'); });
   await scene('timeline', async () => {
-    const row = page.locator('button.row', { hasText: '×' }).first();
+    const row = page.locator('#list tr', { has: page.locator('.sends', { hasText: /^([2-9]|\d\d)$/ }) }).first();
     await row.click();
   });
   await scene('down', async () => { await page.evaluate(() => window.scrollTo(0, 0)); await setFault('atlas', 'down'); await sleep(800); await page.click('#many'); });
@@ -33,7 +33,7 @@ const D = require('./durations.json');
     await page.click('#tokenForm button'); await sleep(1500);
     await page.locator('input[aria-label="Note"]').first().pressSequentially('birch dashboard shows the charge captured', { delay: 35 });
     await page.locator('input[aria-label="Provider charge id"]').first().pressSequentially('ch_birch_9f2c', { delay: 40 });
-    await sleep(1500); await page.locator('button', { hasText: 'It succeeded' }).first().click();
+    await sleep(1500); await page.locator('button', { hasText: 'Mark as succeeded' }).first().click();
   });
   await scene('outro', async () => { await page.goto('file:///tmp/video/outro.html'); });
   marks.end = (Date.now() - t0) / 1000;

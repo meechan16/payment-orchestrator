@@ -3,42 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Review payments, Concord</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Review, Concord</title>
 <link rel="icon" href="/assets/mark.svg">
 <link rel="stylesheet" href="/assets/concord.css">
 <style>
-.intro{padding-block:clamp(16px,3vw,36px) 36px}.intro h1{font-size:clamp(32px,4.8vw,58px);font-weight:620;letter-spacing:-.04em;line-height:1.05;margin-bottom:16px}
-.intro p{color:var(--soft);font-size:17px;max-width:62ch}
-main{padding-bottom:72px}
-input{width:100%;min-height:48px;padding:0 14px;border:1.5px solid var(--field);border-radius:12px;background:var(--page)}
-label{display:grid;gap:7px;font-weight:620}label small{font-weight:420;font-size:14px;color:var(--soft)}
-.token{max-width:460px;background:var(--haze);border-radius:28px;padding:26px;display:grid;gap:18px}
-.status{color:var(--soft);margin-bottom:18px}.status:empty{display:none}.status.err{color:var(--bad);font-weight:580}
-article{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:8px;background:var(--haze);border-radius:28px;padding:8px;margin-bottom:20px}
-.facts{padding:22px}.act{display:grid;gap:18px;align-content:start;background:var(--node);border-radius:20px;padding:22px}
-.facts header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.facts h2{font-size:clamp(34px,4vw,52px);font-weight:620;letter-spacing:-.02em}
-.facts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 24px;margin:20px 0 24px}dt{color:var(--soft)}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px 16px 10px 0;border-top:1px solid var(--line);vertical-align:top}td code{white-space:nowrap}th{color:var(--soft);font-weight:420;border:0}
-.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.buttons :last-child{grid-column:1/-1}
-.empty{background:var(--haze);border-radius:28px;padding:48px 30px;color:var(--soft)}.empty h2{color:var(--ink);margin-bottom:8px}
-@media(max-width:900px){article{grid-template-columns:minmax(0,1fr)}.facts,.act{padding:18px}}
-@media(max-width:560px){.brand{font-size:0}#signOut{min-height:40px;padding:0 16px}}
+.lede{max-width:72ch;color:var(--soft);padding-bottom:20px}main{padding-bottom:48px}#signOut{margin-left:auto}
+.token{display:flex;gap:8px;align-items:end;max-width:440px}.token label{flex:1}
+label{display:grid;gap:4px}input{width:100%}label small{font-size:13px;color:var(--soft)}
+.status{padding-bottom:16px}.status:empty{display:none}.status.err{color:var(--bad)}
+article{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;border-top:1px solid var(--line);padding-block:20px 28px}
+.facts h2{font-size:16px;line-height:24px}.facts dl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 12px;margin:8px 0 16px}dt{color:var(--soft)}
+.scroll{overflow-x:auto}td code{white-space:nowrap}
+.act{display:grid;gap:16px;align-content:start}.buttons{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:900px){article{grid-template-columns:minmax(0,1fr);gap:20px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top"><span class="brand"><img src="/assets/mark.svg" alt="">Concord</span>
-    <nav aria-label="Main"><a href="/" id="home" hidden>Payments</a><a href="/admin" aria-current="page">Review</a></nav>
-    <button type="button" id="signOut" hidden>Sign out</button></header>
-  <div class="intro"><h1>Payments waiting for review</h1>
-  <p>A provider never gave a clear answer on these, so Concord stopped short of charging again. Check the provider's own dashboard, then settle each one here. Concord keeps asking the provider in the meantime.</p></div>
-</div>
+<header class="top"><div class="wrap"><strong>Concord</strong>
+  <nav aria-label="Main"><a href="/" id="home" hidden>Payments</a><a href="/admin" aria-current="page">Review</a></nav>
+  <button type="button" class="text" id="signOut" hidden>Sign out</button></div></header>
 <main class="wrap">
+  <div class="head"><h1>Review</h1></div>
+  <p class="lede">The provider did not confirm the outcome of these payments. Check its dashboard, then record the result. Concord keeps asking the provider in the meantime.</p>
   <div class="status" id="status" role="status" aria-live="polite"></div>
   <form class="token" id="tokenForm">
     <label>Admin token<input id="token" type="password" autocomplete="off" required></label>
-    <button class="go" type="submit">Open the review queue</button>
+    <button class="go" type="submit">Sign in</button>
   </form>
   <section id="list"></section>
 </main>
@@ -74,19 +65,19 @@ function card(p) {
     if (note.value.trim().length < 3) { say("Write a short note saying what you checked first.", true); note.focus(); return; }
     act("resolve", {outcome, note: note.value.trim(), provider_ref: ref.value.trim() || null}, `${p.id} marked ${outcome}.`);
   };
-  const facts = [["Merchant", p.merchant_id], ["Created", new Date(p.created_at).toLocaleString()], ["Payment", el("code", {textContent: p.id})]];
+  const facts = [["Merchant", p.merchant_id], ["Created", new Date(p.created_at).toLocaleString()], ["ID", el("code", {textContent: p.id})]];
   return el("article", {},
     el("div", {className: "facts"},
-      el("header", {}, el("h2", {textContent: money(p)}), el("span", {className: "state wait", textContent: "Requires review"})),
+      el("h2", {textContent: money(p)}),
       el("dl", {}, ...facts.flatMap(([k, v]) => [el("dt", {textContent: k}), el("dd", {}, v)])),
-      el("div", {className: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, ...["Attempt", "Provider", "Status", "Sends", "Last error"].map((h) => el("th", {textContent: h})))), el("tbody", {}, ...rows)))),
+      el("div", {className: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, ...["Attempt", "Provider", "Status", "Requests", "Last error"].map((h) => el("th", {textContent: h})))), el("tbody", {}, ...rows)))),
     el("div", {className: "act"},
-      field("What you checked", "For example: Atlas dashboard shows the charge captured. This stays in the payment's history.", note),
-      field("Provider's charge id", "Only if the payment succeeded.", ref),
+      field("What you checked", "Saved in the payment's history.", note),
+      field("Provider charge ID", "Only if the payment succeeded.", ref),
       el("div", {className: "buttons"},
-        el("button", {type: "button", className: "go", textContent: "It succeeded", onclick: () => resolve("succeeded")}),
-        el("button", {type: "button", className: "bad", textContent: "It failed", onclick: () => resolve("failed")}),
-        el("button", {type: "button", textContent: "Ask the provider again now", onclick: () => act("recheck", {}, `Asked again about ${p.id}.`)}))));
+        el("button", {type: "button", className: "go", textContent: "Mark as succeeded", onclick: () => resolve("succeeded")}),
+        el("button", {type: "button", textContent: "Mark as failed", onclick: () => resolve("failed")}),
+        el("button", {type: "button", textContent: "Ask provider again", onclick: () => act("recheck", {}, `Asked again about ${p.id}.`)}))));
 }
 
 function signedIn(yes) { $("tokenForm").hidden = yes; $("signOut").hidden = !yes; if (!yes) $("list").replaceChildren(); }
@@ -96,7 +87,7 @@ async function load() {
     const {data} = await api("/admin/payments?status=requires_review");
     signedIn(true);
     $("list").replaceChildren(...(data.length ? data.map(card) : [el("div", {className: "empty"},
-      el("h2", {textContent: "Nothing is waiting for review"}), el("p", {textContent: "Payments land here when a provider stops answering."}))]));
+      el("p", {textContent: "No payments need review."}))]));
   } catch (e) {
     if (e.status === 401 || e.status === 404) { sessionStorage.removeItem("adminToken"); signedIn(false); }
     say(e.message, true);
