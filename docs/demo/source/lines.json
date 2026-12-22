@@ -5,19 +5,19 @@
 ],
 [
 "send25",
-"Let's send twenty-five payments. The dashboard sends each one twice, with the same idempotency key, like a customer double-clicking Pay. All twenty-five succeed, every webhook is delivered, and the charged-twice counter stays at zero."
+"Let's create twenty-five payments. The page sends each one twice, with the same idempotency key, like a customer double-clicking Pay. All twenty-five succeed, every webhook is delivered, and charged twice stays at zero."
 ],
 [
 "lost",
-"Now let's break things. Provider atlas will take the money, but lose its reply. Concord can't tell whether those charges went through, so it never sends them anywhere else, while new payments move over to birch. When atlas recovers, Concord asks again with the same key, and atlas returns the original charge instead of making a new one. Nobody is charged twice."
+"Now let's break things, from the test mode bar. Provider atlas will take the money, but lose its reply. Concord can't tell whether those charges went through, so it never sends them anywhere else, while new payments move over to birch. When atlas recovers, Concord asks again with the same key, and atlas returns the original charge instead of making a new one. Nobody is charged twice."
 ],
 [
 "timeline",
-"Every payment keeps a full timeline: each send, each unclear answer, each retry, and the final result."
+"Click a payment to see everything that happened to it: each request, each missing confirmation, and the final result."
 ],
 [
 "down",
-"If atlas goes down completely, its circuit breaker opens, and new payments go straight to birch, the backup provider."
+"If atlas goes down completely, its circuit breaker opens. The page lists it as paused, and new payments go straight to birch, the backup provider."
 ],
 [
 "shop",
@@ -25,11 +25,11 @@
 ],
 [
 "review",
-"Sometimes a provider never answers at all. Concord keeps asking for a while, then stops, and puts the payment up for human review, instead of guessing."
+"Sometimes a provider never answers at all. Concord keeps asking for a while, then stops guessing, and marks the payment as needing review."
 ],
 [
 "admin",
-"On the admin screen, an operator checks the provider's dashboard, writes a note, and settles the payment by hand. The decision is recorded in the payment's history."
+"On the review page, an operator checks the provider's dashboard, writes down what they found, and settles the payment by hand. The decision is recorded in the payment's history."
 ],
 [
 "outro",
