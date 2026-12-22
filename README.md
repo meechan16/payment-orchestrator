@@ -1,3 +1,6 @@
+
+
+
 # Payment orchestrator
 
 [![CI](https://github.com/meechan16/payment-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/meechan16/payment-orchestrator/actions/workflows/ci.yml)
@@ -12,7 +15,8 @@ Python, FastAPI, PostgreSQL, Redis, Docker, with Stripe in test mode. The other 
 
 ### Two-minute demo (with voiceover)
 
-[![Demo: breaking providers on purpose while Concord keeps every payment correct. Click to watch with sound.](docs/demo/demo-preview.gif)](docs/demo/concord-demo.mp4)
+https://github.com/user-attachments/assets/ec787916-d098-4f8e-b5be-187b902634f2
+
 
 **[▶ Watch the full demo with narration](docs/demo/concord-demo.mp4)** (2 min, MP4). It shows double-clicked payments, a provider that takes the money and loses the reply, a provider outage with failover, failing merchant webhooks, and a payment settled by hand on the review screen. The voice is AI-generated ([Kokoro](https://github.com/hexgrad/kokoro)); how it was made is in [docs/demo](docs/demo/README.md).
 
