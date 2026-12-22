@@ -20,6 +20,7 @@ begins = [int((marks[s] - start + LATE.get(s, 0) + 0.25) * 1000) for s in scenes
 delays = [f"[{i}]aresample=48000,adelay={ms}[a{i}]" for i, ms in enumerate(begins, 1)]
 voices = "".join(f"[a{i}]" for i in range(1, len(scenes) + 1))
 mix = f"{voices}amix=inputs={len(scenes)}:normalize=0,loudnorm=I=-16:TP=-1.5,aresample=48000,apad[a]"
-args += ["-filter_complex", ";".join([*delays, mix, "[0:v]fps=25,setpts=PTS-STARTPTS[v]"]), "-map", "[v]", "-map", "[a]", "-t", f"{length:.3f}",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]
+args += ["-filter_complex", ";".join([*delays, mix, "[0:v]fps=25,setpts=PTS-STARTPTS[v]"]), "-map", "[v]", "-map", "[a]",
+         "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]
 subprocess.run(args, check=True)  # noqa: S603
