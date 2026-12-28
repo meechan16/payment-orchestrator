@@ -3,7 +3,7 @@
 #   worker    python -m app.worker
 #   migrate   python -m app.migrate      (run once per deploy, before the others)
 # The free live demo runs everything in the API process instead; see render.yaml.
-FROM python:3.13-slim
+FROM python:3.15-slim
 WORKDIR /srv
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.lock .
